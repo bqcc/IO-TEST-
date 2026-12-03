@@ -1,4 +1,4 @@
-# Car Service – system obsługi warsztatu samochodowego
+# Car Service - system obsługi warsztatu samochodowego
 
 Projekt z przedmiotu Inżynieria Programowania.
 

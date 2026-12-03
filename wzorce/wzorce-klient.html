@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>Wzorce projektowe – Klient</title>
+  <title>Wzorce projektowe - Klient</title>
 
   <script src="https://kronos.tu.kielce.pl/uml/vendor/base64.js"></script>
   <script src="https://kronos.tu.kielce.pl/uml/vendor/rawdeflate.js"></script>
@@ -24,59 +24,56 @@
     <div class="pattern-problem">
       <p>
         W przypadku użycia „Zaakceptuj kosztorys dodatkowych prac” klient ogląda kosztorys
-        (krok 2), wybiera opcję Akceptuj i potwierdza decyzję (kroki 3–5). W tym czasie
-        mechanik może zmienić kosztorys, np. dodać usługę albo zmienić ilość części. Dlatego
-        w kroku 6 system sprawdza, czy kosztorys nie został w międzyczasie zmieniony, a jeśli
-        tak, wyświetla go ponownie (przepływ alternatywny 6, GOTO 2). Klient może zaakceptować
-        tylko taki kosztorys, jaki faktycznie widział.
+        (krok 2), wybiera opcję Akceptuj i potwierdza decyzję (kroki 3-5). Akceptując kosztorys,
+        klient zgadza się na konkretne prace i konkretną cenę. W tym czasie mechanik może jednak
+        zmienić kosztorys, np. dodać usługę albo zmienić ilość części. Dlatego w kroku 6 system
+        sprawdza, czy kosztorys nie został w międzyczasie zmieniony, a jeśli tak, wyświetla go
+        ponownie (przepływ alternatywny 6, GOTO 2). Klient może zaakceptować tylko taki
+        kosztorys, jaki faktycznie widział.
       </p>
       <p>
-        Żeby to sprawdzić, system musi zapamiętać kosztorys dokładnie w tej postaci, w jakiej
-        został pokazany klientowi. Zapamiętanie samej referencji nic nie daje, bo wskazuje ten
-        sam obiekt, który zmienia mechanik. Przepisywanie pól poza klasą
-        <code>CostEstimate</code> jest podatne na błędy: kosztorys zawiera listę usług i listę
-        pozycji części (<code>PartItem</code>). Kopia płytka dzieliłaby z oryginałem te same
-        pozycje części, więc zmiana ilości przez mechanika zmieniłaby też zapamiętaną kopię i
-        zmiana nie zostałaby wykryta.
+        Żeby to sprawdzić, system musi zapamiętać kosztorys w takiej postaci, w jakiej został
+        pokazany klientowi. Zapamiętanie samej referencji nic nie daje, bo wskazuje ten sam
+        obiekt, który zmienia mechanik. Potrzebna jest niezależna kopia kosztorysu razem z jego
+        listą usług i listą pozycji części (<code>PartItem</code>).
       </p>
     </div>
     <h6>Rozwiązanie</h6>
     <div class="pattern-description">
       <p>
         Prototyp pozwala tworzyć nowe obiekty przez klonowanie istniejącego obiektu, zamiast
-        budować je od zera. Obiekt sam wie, jak utworzyć swoją kopię, więc kod, który z niej
-        korzysta, nie musi znać jego budowy.
+        budować je od zera. Obiekt sam wie, jak utworzyć swoją kopię.
       </p>
       <ul>
         <li>
-          <code>Prototype</code> – klasa abstrakcyjna z metodą <code>clone()</code>.
+          <code>Prototype</code> - klasa abstrakcyjna z metodą <code>clone()</code>.
         </li>
         <li>
-          <code>CostEstimate</code> i <code>PartItem</code> – prototypy konkretne (klasy z
-          diagramu klas). Kopię tworzą prywatne konstruktory kopiujące wywoływane w
-          <code>clone()</code>.
+          <code>CostEstimate</code> - prototyp konkretny (klasa z diagramu klas). Metoda
+          <code>clone()</code> wywołuje prywatny konstruktor kopiujący.
         </li>
         <li>
-          <code>EstimateReview</code> – klient prototypu. Przy wyświetleniu kosztorysu
-          (<code>display()</code>) zapamiętuje jego klon, a przy potwierdzeniu
-          (<code>confirmAcceptance()</code>) porównuje klon z aktualnym kosztorysem metodą
+          <code>EstimateReview</code> - klient prototypu. Przy wyświetleniu kosztorysu
+          (<code>display()</code>) zapamiętuje jego kopię, a przy potwierdzeniu
+          (<code>confirmAcceptance()</code>) porównuje kopię z aktualnym kosztorysem metodą
           <code>hasSameContentAs()</code>. Jeśli treść się różni, akceptacja nie jest
           zapisywana i kosztorys trzeba wyświetlić ponownie.
         </li>
       </ul>
       <p>
-        Kopia jest głęboka tam, gdzie wymaga tego diagram klas. Pozycje części należą do
-        kosztorysu (kompozycja <code>CostEstimate</code>–<code>PartItem</code>), więc każda
-        jest klonowana. Usługi pochodzą z cennika (asocjacja), dlatego kopia dostaje nową
-        listę z tymi samymi obiektami <code>ServiceItem</code>. Kopia zachowuje identyfikator,
-        bo jest obrazem tego samego kosztorysu, a nie nowym kosztorysem. Tak jak w materiałach,
-        <code>clone()</code> nie korzysta z mechanizmu <code>Cloneable</code>, tylko jawnie
-        wywołuje konstruktor kopiujący.
+        Pozycje części należą do kosztorysu (kompozycja <code>CostEstimate</code>-<code>PartItem</code>),
+        dlatego konstruktor kopiujący tworzy dla kopii nowe obiekty <code>PartItem</code>
+        (kopia głęboka). Gdyby kopia dzieliła z oryginałem te same pozycje, zmiana ilości przez
+        mechanika zmieniłaby też kopię i zmiana nie zostałaby wykryta. Usługi pochodzą z cennika
+        (asocjacja), więc kopia dostaje nową listę z tymi samymi obiektami
+        <code>ServiceItem</code>. Tak jak w materiałach, <code>clone()</code> nie korzysta z
+        mechanizmu <code>Cloneable</code>, tylko jawnie wywołuje konstruktor kopiujący.
       </p>
       <p>
         Wzorzec pasuje do problemu, bo w chwili wyświetlenia potrzebna jest wierna i niezależna
-        kopia obiektu o złożonej strukturze. Klasy <code>ServiceItem</code> i
-        <code>SparePart</code> są w kodzie uproszczone do pól potrzebnych w kosztorysie.
+        kopia kosztorysu. Klasy <code>CostEstimate</code>, <code>PartItem</code>,
+        <code>ServiceItem</code> i <code>SparePart</code> są w kodzie uproszczone do pól i
+        metod potrzebnych w tym przypadku użycia.
       </p>
     </div>
     <h6>Diagram klas</h6>
@@ -89,8 +86,6 @@
         +{abstract} clone(): Prototype
       }
       class CostEstimate {
-        -{static} nextId: int
-        -id: int
         -faultDescription: String
         -services: List&lt;ServiceItem&gt;
         -parts: List&lt;PartItem&gt;
@@ -100,22 +95,14 @@
         +clone(): CostEstimate
         +addService(service: ServiceItem): void
         +addPart(part: SparePart, quantity: int): void
-        +calculateLaborCost(): double
-        +calculatePartsCost(): double
-        +calculateTotal(): double
         +accept(): void
-        +reject(): void
         +hasSameContentAs(other: CostEstimate): boolean
       }
       class PartItem {
         -part: SparePart
         -quantity: int
         +PartItem(part: SparePart, quantity: int)
-        -PartItem(other: PartItem)
-        +clone(): PartItem
         +reduceQuantity(quantity: int): void
-        +calculateCost(): double
-        +hasSameContentAs(other: PartItem): boolean
       }
       class EstimateReview {
         -estimate: CostEstimate
@@ -128,15 +115,12 @@
         -name: String
         -rate: double
         -fixedPrice: boolean
-        -estimatedTime: double
         +ServiceItem(name: String, rate: double, fixedPrice: boolean)
-        +calculatePrice(workTime: double): double
       }
       class SparePart {
         -catalogNumber: String
         -name: String
-        -price: double
-        +SparePart(catalogNumber: String, name: String, price: double)
+        +SparePart(catalogNumber: String, name: String)
       }
       enum EstimateStatus {
         PENDING
@@ -144,9 +128,7 @@
         REJECTED
       }
       Prototype &lt;|-- CostEstimate : to
-      Prototype &lt;|-- PartItem : to
       CostEstimate ..&gt; CostEstimate : &lt;&lt; create &gt;&gt;
-      PartItem ..&gt; PartItem : &lt;&lt; create &gt;&gt;
       CostEstimate "1" *--&gt; "0..*" PartItem : wycenia
       CostEstimate "0..*" --&gt; "1..*" ServiceItem : wycenia
       CostEstimate --&gt; "1" EstimateStatus : ma
@@ -163,39 +145,30 @@ public abstract class Prototype {
 }
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 // Kosztorys dodatkowych prac - prototyp konkretny
 public class CostEstimate extends Prototype {
-    private static int nextId = 1;
-
-    private final int id;
-    private final String faultDescription;
-    private final List&lt;ServiceItem&gt; services;
-    private final List&lt;PartItem&gt; parts;
+    private String faultDescription;
+    private List&lt;ServiceItem&gt; services = new ArrayList&lt;&gt;();
+    private List&lt;PartItem&gt; parts = new ArrayList&lt;&gt;();
     private EstimateStatus status;
 
     public CostEstimate(String faultDescription) {
-        this.id = nextId++;
         this.faultDescription = faultDescription;
-        this.services = new ArrayList&lt;&gt;();
-        this.parts = new ArrayList&lt;&gt;();
         this.status = EstimateStatus.PENDING;
     }
 
     // Konstruktor kopiujący - używa go metoda clone()
     private CostEstimate(CostEstimate other) {
-        this.id = other.id;
         this.faultDescription = other.faultDescription;
+        this.status = other.status;
         // Nowa lista, ale te same usługi - usługi należą do cennika, a nie do kosztorysu
         this.services = new ArrayList&lt;&gt;(other.services);
-        // KOPIA GŁĘBOKA: pozycje części należą do kosztorysu (kompozycja), więc każda jest klonowana
-        this.parts = new ArrayList&lt;&gt;();
+        // Kopia głęboka - pozycje części należą do kosztorysu, więc każda jest kopiowana
         for (PartItem item : other.parts) {
-            this.parts.add(item.clone());
+            this.parts.add(new PartItem(item.getPart(), item.getQuantity()));
         }
-        this.status = other.status;
     }
 
     @Override
@@ -211,69 +184,41 @@ public class CostEstimate extends Prototype {
         parts.add(new PartItem(part, quantity));
     }
 
-    // Koszt robocizny liczony według cennika dla szacowanego czasu wykonania usług
-    public double calculateLaborCost() {
-        double cost = 0;
-        for (ServiceItem service : services) {
-            cost += service.calculatePrice(service.getEstimatedTime());
-        }
-        return cost;
-    }
-
-    public double calculatePartsCost() {
-        double cost = 0;
-        for (PartItem item : parts) {
-            cost += item.calculateCost();
-        }
-        return cost;
-    }
-
-    public double calculateTotal() {
-        return calculateLaborCost() + calculatePartsCost();
-    }
-
     public void accept() {
-        checkPending();
         status = EstimateStatus.ACCEPTED;
-    }
-
-    public void reject() {
-        checkPending();
-        status = EstimateStatus.REJECTED;
-    }
-
-    private void checkPending() {
-        if (status != EstimateStatus.PENDING) {
-            throw new IllegalStateException("Decyzja o kosztorysie została już zapisana");
-        }
     }
 
     // Porównanie treści dwóch kosztorysów (opis usterki, usługi, części i ich ilości)
     public boolean hasSameContentAs(CostEstimate other) {
-        if (id != other.id
-                || !faultDescription.equals(other.faultDescription)
-                || !services.equals(other.services)
-                || parts.size() != other.parts.size()) {
+        if (!faultDescription.equals(other.faultDescription)) {
+            return false;
+        }
+        if (!services.equals(other.services)) {
+            return false;
+        }
+        if (parts.size() != other.parts.size()) {
             return false;
         }
         for (int i = 0; i &lt; parts.size(); i++) {
-            if (!parts.get(i).hasSameContentAs(other.parts.get(i))) {
+            PartItem item = parts.get(i);
+            PartItem otherItem = other.parts.get(i);
+            if (item.getPart() != otherItem.getPart() || item.getQuantity() != otherItem.getQuantity()) {
                 return false;
             }
         }
         return true;
     }
 
-    public List&lt;ServiceItem&gt; getServices() { return Collections.unmodifiableList(services); }
+    public List&lt;ServiceItem&gt; getServices() { return services; }
 
-    public List&lt;PartItem&gt; getParts() { return Collections.unmodifiableList(parts); }
+    public List&lt;PartItem&gt; getParts() { return parts; }
 
     public EstimateStatus getStatus() { return status; }
 }
 
-// Pozycja "część + ilość" - prototyp konkretny
-public class PartItem extends Prototype {
-    private final SparePart part;
+// Pozycja kosztorysu: część i ilość
+public class PartItem {
+    private SparePart part;
     private int quantity;
 
     public PartItem(SparePart part, int quantity) {
@@ -281,32 +226,9 @@ public class PartItem extends Prototype {
         this.quantity = quantity;
     }
 
-    // Konstruktor kopiujący - używa go metoda clone()
-    private PartItem(PartItem other) {
-        // Ta sama część z katalogu - części katalogowej się nie kopiuje
-        this.part = other.part;
-        this.quantity = other.quantity;
-    }
-
-    @Override
-    public PartItem clone() {
-        return new PartItem(this);
-    }
-
     // Mechanik zmniejsza ilość części w kosztorysie
     public void reduceQuantity(int quantity) {
-        if (quantity &lt;= 0 || quantity &gt;= this.quantity) {
-            throw new IllegalArgumentException("Niepoprawna ilość do usunięcia: " + quantity);
-        }
         this.quantity -= quantity;
-    }
-
-    public double calculateCost() {
-        return part.getPrice() * quantity;
-    }
-
-    public boolean hasSameContentAs(PartItem other) {
-        return part == other.part &amp;&amp; quantity == other.quantity;
     }
 
     public SparePart getPart() { return part; }
@@ -317,7 +239,7 @@ public class PartItem extends Prototype {
 // Przegląd kosztorysu przez klienta (przypadek użycia "Zaakceptuj kosztorys dodatkowych prac")
 public class EstimateReview {
     // Kosztorys zapisany w zleceniu - mechanik może go zmienić
-    private final CostEstimate estimate;
+    private CostEstimate estimate;
     // Kopia kosztorysu w postaci pokazanej klientowi
     private CostEstimate displayedCopy;
 
@@ -333,9 +255,6 @@ public class EstimateReview {
 
     // Kroki 5-7: klient potwierdza akceptację, system sprawdza, czy kosztorys się nie zmienił
     public boolean confirmAcceptance() {
-        if (displayedCopy == null) {
-            throw new IllegalStateException("Kosztorys nie został wyświetlony klientowi");
-        }
         if (!estimate.hasSameContentAs(displayedCopy)) {
             // Przepływ alternatywny 6: kosztorys zmieniony przez mechanika - trzeba go wyświetlić ponownie (GOTO 2)
             return false;
@@ -345,44 +264,28 @@ public class EstimateReview {
     }
 }
 
-// Usługa z cennika (uproszczona - tylko pola potrzebne w kosztorysie)
+// Usługa z cennika (uproszczona)
 public class ServiceItem {
-    private final String name;
-    private final double rate;
-    private final boolean fixedPrice;
-    private double estimatedTime;
+    private String name;
+    private double rate;
+    private boolean fixedPrice;
 
     public ServiceItem(String name, double rate, boolean fixedPrice) {
         this.name = name;
         this.rate = rate;
         this.fixedPrice = fixedPrice;
     }
-
-    public void setEstimatedTime(double estimatedTime) { this.estimatedTime = estimatedTime; }
-
-    public double getEstimatedTime() { return estimatedTime; }
-
-    // Cena stała albo stawka za roboczogodzinę razy czas pracy
-    public double calculatePrice(double workTime) {
-        return fixedPrice ? rate : rate * workTime;
-    }
 }
 
-// Część zamienna z katalogu magazynu (uproszczona - tylko pola potrzebne w kosztorysie)
+// Część zamienna z katalogu magazynu (uproszczona)
 public class SparePart {
-    private final String catalogNumber;
-    private final String name;
-    private final double price;
+    private String catalogNumber;
+    private String name;
 
-    public SparePart(String catalogNumber, String name, double price) {
+    public SparePart(String catalogNumber, String name) {
         this.catalogNumber = catalogNumber;
         this.name = name;
-        this.price = price;
     }
-
-    public String getName() { return name; }
-
-    public double getPrice() { return price; }
 }
 
 public enum EstimateStatus {
@@ -398,18 +301,14 @@ import org.junit.jupiter.api.Test;
 
 public class CostEstimatePrototypeTest {
     private ServiceItem brakeDiscReplacement;
-    private SparePart brakeDisc;
     private CostEstimate estimate;
 
     @BeforeEach
     public void setUp() {
         brakeDiscReplacement = new ServiceItem("Wymiana tarcz hamulcowych", 150.0, false);
-        brakeDiscReplacement.setEstimatedTime(2.0);
-        brakeDisc = new SparePart("TH-200", "Tarcza hamulcowa", 180.0);
-
         estimate = new CostEstimate("Zużyte tarcze hamulcowe");
         estimate.addService(brakeDiscReplacement);
-        estimate.addPart(brakeDisc, 2);
+        estimate.addPart(new SparePart("TH-200", "Tarcza hamulcowa"), 2);
     }
 
     @Test
@@ -418,29 +317,20 @@ public class CostEstimatePrototypeTest {
 
         assertNotSame(estimate, copy, "Kopia powinna być nowym obiektem");
         assertTrue(copy.hasSameContentAs(estimate), "Kopia powinna mieć tę samą treść");
-        // 150 zł/h * 2 h + 2 * 180 zł = 660 zł
-        assertEquals(660.0, copy.calculateTotal(), 0.001);
+        // Usługa z cennika nie jest kopiowana
+        assertSame(brakeDiscReplacement, copy.getServices().get(0));
     }
 
     @Test
-    public void testCloneCopiesPartItemsDeeply() {
+    public void testCloneCopiesPartItems() {
         CostEstimate copy = estimate.clone();
+        assertNotSame(estimate.getParts().get(0), copy.getParts().get(0), "Pozycje części powinny być skopiowane");
 
-        assertNotSame(estimate.getParts().get(0), copy.getParts().get(0), "Pozycje części powinny być sklonowane");
-
-        // Mechanik zmienia oryginał: zmniejsza ilość tarcz i dodaje nową część
+        // Mechanik zmniejsza ilość tarcz w oryginale
         estimate.getParts().get(0).reduceQuantity(1);
-        estimate.addPart(new SparePart("KL-10", "Klocki hamulcowe", 120.0), 1);
 
         assertEquals(2, copy.getParts().get(0).getQuantity(), "Zmiana oryginału nie może zmienić kopii");
-        assertEquals(1, copy.getParts().size());
-    }
-
-    @Test
-    public void testCloneSharesServicesFromPriceList() {
-        CostEstimate copy = estimate.clone();
-
-        assertSame(brakeDiscReplacement, copy.getServices().get(0), "Usługa z cennika nie jest kopiowana");
+        assertFalse(copy.hasSameContentAs(estimate));
     }
 
     @Test
@@ -467,13 +357,6 @@ public class CostEstimatePrototypeTest {
         review.display();
         assertTrue(review.confirmAcceptance());
         assertEquals(EstimateStatus.ACCEPTED, estimate.getStatus());
-    }
-
-    @Test
-    public void testConfirmWithoutDisplayIsNotAllowed() {
-        EstimateReview review = new EstimateReview(estimate);
-
-        assertThrows(IllegalStateException.class, review::confirmAcceptance);
     }
 }</code></pre>
   </section>

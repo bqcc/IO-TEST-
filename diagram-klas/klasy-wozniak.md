@@ -1,4 +1,4 @@
-# Klasy – Dawid Woźniak (obszar: Manager warsztatu)
+# Klasy - Dawid Woźniak (obszar: Manager warsztatu)
 
 Obszar obejmuje cennik usług, faktury i raporty. Powiązane przypadki użycia:
 *Dodaj usługę do cennika*, *Wystaw fakturę*, generowanie raportów.
@@ -15,7 +15,7 @@ manager, korzystają z klas `RepairOrder` i `RepairOrderService`
 
 | Metoda | Co robi |
 |---|---|
-| `getPriceList(): PriceList` | Zwraca cennik usług – do przeglądania i dodawania usług. |
+| `getPriceList(): PriceList` | Zwraca cennik usług - do przeglądania i dodawania usług. |
 | `issueInvoice(order, method, taxId): Invoice` | Wystawia fakturę z kolejnym numerem dla zakończonego zlecenia i zmienia jego status na rozliczone. Odmawia, gdy pozycja zlecenia nie ma ceny. |
 | `generateReport(periodStart, periodEnd): Report` | Tworzy raport z pracy warsztatu za podany okres. |
 
@@ -35,7 +35,7 @@ przechowywany.
 ## WorkshopManager
 
 Manager warsztatu; dziedziczy po `Mechanic`, więc ma też uprawnienia mechanika.
-Nie ma własnych pól ani metod – korzysta z operacji serwisów.
+Nie ma własnych pól ani metod - korzysta z operacji serwisów.
 
 ## PriceList
 
@@ -45,11 +45,11 @@ Cennik usług; składa się z usług (agregacja „składa się z”, 1 do 0..*)
 |---|---|
 | `addService(service): boolean` | Dodaje usługę; zwraca `false`, gdy usługa o tej nazwie już istnieje. |
 | `findService(name): ServiceItem` | Szuka usługi po nazwie. |
-| `getServices(): List<ServiceItem>` | Zwraca wszystkie usługi – lista w formularzu naprawy i kosztorysu. |
+| `getServices(): List<ServiceItem>` | Zwraca wszystkie usługi - lista w formularzu naprawy i kosztorysu. |
 
 ## ServiceItem
 
-Pozycja cennika – usługa serwisowa.
+Pozycja cennika - usługa serwisowa.
 
 | Pole | Znaczenie |
 |---|---|
@@ -86,7 +86,7 @@ zlecenia: zlecenie → rezerwacja → klient.
 
 ## PaymentMethod (typ wyliczeniowy)
 
-`CASH` – gotówka, `CARD` – karta, `TRANSFER` – przelew.
+`CASH` - gotówka, `CARD` - karta, `TRANSFER` - przelew.
 
 ## Report
 

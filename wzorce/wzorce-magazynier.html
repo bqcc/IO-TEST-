@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>Wzorce projektowe – Magazynier</title>
+  <title>Wzorce projektowe - Magazynier</title>
 
   <script src="https://kronos.tu.kielce.pl/uml/vendor/base64.js"></script>
   <script src="https://kronos.tu.kielce.pl/uml/vendor/rawdeflate.js"></script>
@@ -28,15 +28,15 @@
       </p>
       <ul>
         <li>
-          wszystkie części są dostępne – wydanie pełne: stan magazynowy jest pomniejszany, a
-          zamówienie oznaczane jako zrealizowane (kroki 10–11);
+          wszystkie części są dostępne - wydanie pełne: stan magazynowy jest pomniejszany, a
+          zamówienie oznaczane jako zrealizowane (kroki 10-11);
         </li>
         <li>
-          części jest mniej, niż zamówiono – wydanie częściowe: brakująca ilość jest usuwana z
+          części jest mniej, niż zamówiono - wydanie częściowe: brakująca ilość jest usuwana z
           zamówienia, a mechanik musi zamówić ją ponownie (przepływ alternatywny 6);
         </li>
         <li>
-          części nie ma w magazynie – nic nie jest wydawane, zamówienie czeka, a zlecenie
+          części nie ma w magazynie - nic nie jest wydawane, zamówienie czeka, a zlecenie
           dostaje status „oczekuje na części” (przepływ alternatywny 6).
         </li>
       </ul>
@@ -54,24 +54,26 @@
       </p>
       <ul>
         <li>
-          <code>PartIssue</code> – produkt abstrakcyjny z metodą <code>execute()</code>, która
+          <code>PartIssue</code> - produkt abstrakcyjny z metodą <code>execute()</code>, która
           zapisuje skutki wydania.
         </li>
         <li>
-          <code>FullIssue</code>, <code>PartialIssue</code>, <code>WaitingIssue</code> –
+          <code>FullIssue</code>, <code>PartialIssue</code>, <code>WaitingIssue</code> -
           produkty konkretne, po jednym dla każdego sposobu ze scenariusza.
         </li>
         <li>
-          <code>PartIssueFactory.createIssue()</code> – metoda fabrykująca. Porównuje stan
-          magazynowy każdej części z zamówioną ilością i zwraca odpowiedni produkt. Brak
-          którejkolwiek części oznacza, że całe zamówienie czeka.
+          <code>PartIssueFactory.createIssue()</code> - metoda fabrykująca. Dla każdej części
+          sprawdza metodą <code>SparePart.isAvailable()</code> z diagramu klas, czy zamówiona
+          ilość jest w magazynie, i zwraca odpowiedni produkt. Brak którejkolwiek części
+          oznacza, że całe zamówienie czeka.
         </li>
       </ul>
       <p>
         Z fabryki korzysta metoda <code>WarehouseService.issueParts()</code> z diagramu klas:
         tworzy wydanie przez <code>createIssue()</code> i wywołuje <code>execute()</code>, nie
         wiedząc, który rodzaj wydania powstał. Wydanie częściowe korzysta z metody
-        <code>PartItem.reduceQuantity()</code> z diagramu klas. Struktura odpowiada schematowi
+        <code>PartItem.reduceQuantity()</code>, a wydanie oczekujące z metody
+        <code>RepairOrder.changeStatus()</code> z diagramu klas. Struktura odpowiada schematowi
         metody fabrykującej z instrukcji: fabryka, produkt abstrakcyjny i produkty konkretne.
         Klasy <code>SparePart</code>, <code>PartRequest</code> i <code>RepairOrder</code> są w
         kodzie uproszczone do pól potrzebnych przy wydaniu.
@@ -122,11 +124,12 @@
         -name: String
         -stockQuantity: int
         +SparePart(name: String, stockQuantity: int)
+        +isAvailable(quantity: int): boolean
         +decreaseStock(quantity: int): void
       }
       class RepairOrder {
         -status: RepairOrderStatus
-        +changeStatus(status: RepairOrderStatus): void
+        +changeStatus(status: RepairOrderStatus, comment: String): void
       }
       enum PartRequestStatus {
         PENDING
@@ -163,27 +166,27 @@ public class PartIssueFactory {
 
     // Na podstawie stanu magazynu wybiera, jaki rodzaj wydania utworzyć
     public static PartIssue createIssue(PartRequest request) {
-        boolean missingParts = false;
+        boolean allAvailable = true;
         for (PartItem item : request.getItems()) {
-            int stock = item.getPart().getStockQuantity();
+            SparePart part = item.getPart();
             // Brak części w magazynie - całe zamówienie czeka
-            if (stock == 0) {
+            if (part.getStockQuantity() == 0) {
                 return new WaitingIssue(request);
             }
-            if (stock &lt; item.getQuantity()) {
-                missingParts = true;
+            if (!part.isAvailable(item.getQuantity())) {
+                allAvailable = false;
             }
         }
-        if (missingParts) {
-            return new PartialIssue(request);
+        if (allAvailable) {
+            return new FullIssue(request);
         }
-        return new FullIssue(request);
+        return new PartialIssue(request);
     }
 }
 
 // Produkt abstrakcyjny - sposób wydania części
 public abstract class PartIssue {
-    protected final PartRequest request;
+    protected PartRequest request;
 
     protected PartIssue(PartRequest request) {
         this.request = request;
@@ -242,7 +245,7 @@ public class WaitingIssue extends PartIssue {
     public void execute() {
         // Nic nie jest wydawane - zamówienie i zlecenie czekają na części
         request.markWaiting();
-        request.getRepairOrder().changeStatus(RepairOrderStatus.WAITING_FOR_PARTS);
+        request.getRepairOrder().changeStatus(RepairOrderStatus.WAITING_FOR_PARTS, "Brak części w magazynie");
     }
 }
 
@@ -251,8 +254,8 @@ import java.util.List;
 
 // Zamówienie części złożone przez mechanika
 public class PartRequest {
-    private final RepairOrder repairOrder;
-    private final List&lt;PartItem&gt; items = new ArrayList&lt;&gt;();
+    private RepairOrder repairOrder;
+    private List&lt;PartItem&gt; items = new ArrayList&lt;&gt;();
     private PartRequestStatus status = PartRequestStatus.PENDING;
 
     public PartRequest(RepairOrder repairOrder) {
@@ -276,7 +279,7 @@ public class PartRequest {
 
 // Pozycja zamówienia: część i zamawiana ilość
 public class PartItem {
-    private final SparePart part;
+    private SparePart part;
     private int quantity;
 
     public PartItem(SparePart part, int quantity) {
@@ -296,7 +299,7 @@ public class PartItem {
 
 // Część zamienna w magazynie
 public class SparePart {
-    private final String name;
+    private String name;
     private int stockQuantity;
 
     public SparePart(String name, int stockQuantity) {
@@ -304,11 +307,14 @@ public class SparePart {
         this.stockQuantity = stockQuantity;
     }
 
+    // Czy w magazynie jest co najmniej podana ilość
+    public boolean isAvailable(int quantity) {
+        return stockQuantity &gt;= quantity;
+    }
+
     public void decreaseStock(int quantity) {
         stockQuantity -= quantity;
     }
-
-    public String getName() { return name; }
 
     public int getStockQuantity() { return stockQuantity; }
 }
@@ -317,7 +323,8 @@ public class SparePart {
 public class RepairOrder {
     private RepairOrderStatus status = RepairOrderStatus.IN_PROGRESS;
 
-    public void changeStatus(RepairOrderStatus status) {
+    // Komentarz trafia do historii statusów, której w uproszczonym kodzie nie pokazano
+    public void changeStatus(RepairOrderStatus status, String comment) {
         this.status = status;
     }
 

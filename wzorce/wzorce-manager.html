@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>Wzorce projektowe – Manager warsztatu</title>
+  <title>Wzorce projektowe - Manager warsztatu</title>
 
   <script src="https://kronos.tu.kielce.pl/uml/vendor/base64.js"></script>
   <script src="https://kronos.tu.kielce.pl/uml/vendor/rawdeflate.js"></script>
@@ -34,10 +34,8 @@
         W warsztacie obowiązuje jeden cennik. Gdyby każdy serwis tworzył własny obiekt
         <code>PriceList</code>, usługa dodana przez managera nie byłaby widoczna w formularzu
         mechanika, a kosztorys i faktura za te same prace mogłyby zostać policzone według
-        różnych stawek. Z cennika korzysta jednocześnie wielu użytkowników, więc jego
-        utworzenie i zmiany muszą być bezpieczne przy pracy wielu wątków. Wzorzec nie dotyczy
-        tu sposobu przechowywania danych, tylko reguły biznesowej: w całym systemie obowiązuje
-        jeden cennik z jednolitymi stawkami.
+        różnych stawek. Wzorzec nie dotyczy tu sposobu przechowywania danych, tylko reguły
+        biznesowej: w całym systemie obowiązuje jeden cennik z jednolitymi stawkami.
       </p>
     </div>
     <h6>Rozwiązanie</h6>
@@ -50,31 +48,24 @@
         <li>
           <code>PriceList</code> ma prywatny konstruktor i statyczne pole
           <code>instance</code>. Jedyną instancję zwraca statyczna metoda
-          <code>getInstance()</code>. Synchronizacja z podwójnym sprawdzeniem i słowo
-          <code>volatile</code> zapewniają jedną instancję także przy wielu wątkach.
+          <code>getInstance()</code>, która tworzy cennik przy pierwszym wywołaniu.
         </li>
         <li>
-          W odróżnieniu od przykładu z materiałów cennik się zmienia, bo manager dodaje usługi.
-          Dlatego metody <code>addService()</code>, <code>findService()</code> i
-          <code>getServices()</code> są synchronizowane, a <code>getServices()</code> zwraca
-          niemodyfikowalną kopię listy.
+          <code>addService()</code> realizuje krok 8: zapisuje usługę w cenniku albo zwraca
+          <code>false</code>, gdy usługa o tej nazwie już istnieje (przepływ alternatywny 7).
         </li>
         <li>
-          <code>addService()</code> realizuje krok 8: zapisuje usługę z datą obowiązywania
-          stawki albo zwraca <code>false</code>, gdy usługa o tej nazwie już istnieje (przepływ
-          alternatywny 7). Pozostałe błędy z kroku 7, czyli brak nazwy i stawkę zerową lub
-          ujemną, odrzuca konstruktor <code>ServiceItem</code>.
-        </li>
-        <li>
-          <code>BillingServiceImpl</code> – klient Singletona. Jego pole <code>priceList</code>
-          (asocjacja „zarządza” z diagramu klas) wskazuje jedyną instancję cennika, więc każdy
-          obiekt serwisu korzysta z tego samego cennika. Dlatego na diagramie wzorca liczność
-          po stronie serwisu wynosi 0..*: wiele obiektów serwisu wskazuje jeden cennik.
+          <code>BillingServiceImpl</code> - klient Singletona. Jego pole <code>priceList</code>
+          (asocjacja „zarządza” z diagramu klas) wskazuje jedyną instancję cennika.
         </li>
       </ul>
       <p>
         Wzorzec pasuje do problemu, bo cennik musi istnieć w systemie dokładnie raz, a dostęp
-        do niego jest potrzebny w wielu miejscach.
+        do niego jest potrzebny w wielu miejscach. Zastosowano podstawową implementację z
+        materiałów. Ponieważ serwer systemu jest wielowątkowy, w pełnej implementacji metodę
+        <code>getInstance()</code> należałoby zabezpieczyć synchronizacją z podwójnym
+        sprawdzeniem i słowem <code>volatile</code>. Klasa <code>ServiceItem</code> jest w
+        kodzie uproszczona do pól potrzebnych w cenniku.
       </p>
     </div>
     <h6>Diagram klas</h6>
@@ -94,16 +85,10 @@
       }
       class ServiceItem {
         -name: String
-        -description: String
         -rate: double
         -fixedPrice: boolean
-        -estimatedTime: double
-        -validFrom: LocalDate
         +ServiceItem(name: String, rate: double, fixedPrice: boolean)
         +calculatePrice(workTime: double): double
-        ~setValidFrom(validFrom: LocalDate): void
-        +setDescription(description: String): void
-        +setEstimatedTime(estimatedTime: double): void
       }
       class BillingServiceImpl {
         -priceList: PriceList
@@ -111,19 +96,18 @@
       }
       PriceList ..&gt; PriceList : &lt;&lt; create &gt;&gt;
       PriceList "1" o--&gt; "0..*" ServiceItem : sklada sie z
-      BillingServiceImpl "0..*" --&gt; "1" PriceList : zarzadza
+      BillingServiceImpl "1" --&gt; "1" PriceList : zarzadza
       @enduml
     </p>
     <h6>Kod wzorca</h6>
-    <pre class="pattern-code"><code class="lang-java">import java.time.LocalDate;
-import java.util.ArrayList;
+    <pre class="pattern-code"><code class="lang-java">import java.util.ArrayList;
 import java.util.List;
 
 // Cennik usług warsztatu - Singleton
-public final class PriceList {
-    private static volatile PriceList instance;
+public class PriceList {
+    private static PriceList instance;
 
-    private final List&lt;ServiceItem&gt; services = new ArrayList&lt;&gt;();
+    private List&lt;ServiceItem&gt; services = new ArrayList&lt;&gt;();
 
     // Prywatny konstruktor - cennika nie można utworzyć spoza klasy
     private PriceList() {
@@ -131,89 +115,62 @@ public final class PriceList {
 
     public static PriceList getInstance() {
         if (instance == null) {
-            synchronized (PriceList.class) {
-                if (instance == null) {
-                    instance = new PriceList();
-                }
-            }
+            instance = new PriceList();
         }
         return instance;
     }
 
     // Krok 8 przypadku użycia "Dodaj usługę do cennika".
     // Zwraca false, gdy usługa o tej nazwie już istnieje (przepływ alternatywny 7).
-    public synchronized boolean addService(ServiceItem service) {
+    public boolean addService(ServiceItem service) {
         if (findService(service.getName()) != null) {
             return false;
         }
-        service.setValidFrom(LocalDate.now());
         services.add(service);
         return true;
     }
 
     // Zwraca usługę o podanej nazwie albo null, gdy takiej usługi nie ma w cenniku
-    public synchronized ServiceItem findService(String name) {
+    public ServiceItem findService(String name) {
         for (ServiceItem service : services) {
-            if (service.getName().equalsIgnoreCase(name.trim())) {
+            if (service.getName().equalsIgnoreCase(name)) {
                 return service;
             }
         }
         return null;
     }
 
-    // Lista usług do formularza naprawy, kosztorysu i faktury (tylko do odczytu)
-    public synchronized List&lt;ServiceItem&gt; getServices() {
-        return List.copyOf(services);
+    public List&lt;ServiceItem&gt; getServices() {
+        return services;
     }
 }
 
-import java.time.LocalDate;
-
-// Usługa serwisowa - pozycja cennika
+// Usługa serwisowa - pozycja cennika (uproszczona)
 public class ServiceItem {
-    private final String name;
-    private String description;
+    private String name;
     // Stawka za roboczogodzinę albo cena stała
-    private final double rate;
-    private final boolean fixedPrice;
-    private double estimatedTime;
-    private LocalDate validFrom;
+    private double rate;
+    private boolean fixedPrice;
 
     public ServiceItem(String name, double rate, boolean fixedPrice) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Nazwa usługi jest wymagana");
-        }
-        if (rate &lt;= 0) {
-            throw new IllegalArgumentException("Stawka musi być dodatnia (podano: " + rate + ")");
-        }
-        this.name = name.trim();
+        this.name = name;
         this.rate = rate;
         this.fixedPrice = fixedPrice;
     }
 
     public double calculatePrice(double workTime) {
-        return fixedPrice ? rate : rate * workTime;
+        if (fixedPrice) {
+            return rate;
+        }
+        return rate * workTime;
     }
 
-    // Datę obowiązywania stawki ustawia cennik w chwili dodania usługi
-    void setValidFrom(LocalDate validFrom) { this.validFrom = validFrom; }
-
-    public void setDescription(String description) { this.description = description; }
-
-    public void setEstimatedTime(double estimatedTime) { this.estimatedTime = estimatedTime; }
-
     public String getName() { return name; }
-
-    public String getDescription() { return description; }
-
-    public double getEstimatedTime() { return estimatedTime; }
-
-    public LocalDate getValidFrom() { return validFrom; }
 }
 
 // Klient Singletona - serwis managera korzysta z jedynego cennika warsztatu
 public class BillingServiceImpl {
-    private final PriceList priceList = PriceList.getInstance();
+    private PriceList priceList = PriceList.getInstance();
 
     public PriceList getPriceList() {
         return priceList;
@@ -221,16 +178,6 @@ public class BillingServiceImpl {
 }</code></pre>
     <h6>Kod testowy wzorca</h6>
     <pre class="pattern-test-code"><code class="lang-java">import static org.junit.jupiter.api.Assertions.*;
-
-import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.Test;
 
@@ -255,62 +202,16 @@ public class PriceListTest {
 
         // Formularz naprawy mechanika korzysta z tego samego cennika
         assertSame(oilChange, PriceList.getInstance().findService("Wymiana oleju"));
-        assertEquals(LocalDate.now(), oilChange.getValidFrom());
     }
 
     @Test
     public void testServiceWithExistingNameIsRejected() {
         PriceList priceList = PriceList.getInstance();
         assertTrue(priceList.addService(new ServiceItem("Geometria kół", 200.0, true)));
-        int count = priceList.getServices().size();
 
         assertFalse(priceList.addService(new ServiceItem("geometria KÓŁ", 250.0, true)));
-        assertEquals(count, priceList.getServices().size());
+        // W cenniku została pierwsza stawka
         assertEquals(200.0, priceList.findService("Geometria kół").calculatePrice(1.0), 0.001);
-    }
-
-    @Test
-    public void testServiceWithInvalidDataIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -&gt; new ServiceItem("Diagnostyka komputerowa", 0.0, false));
-        assertThrows(IllegalArgumentException.class, () -&gt; new ServiceItem("Diagnostyka komputerowa", -50.0, false));
-        assertThrows(IllegalArgumentException.class, () -&gt; new ServiceItem(" ", 100.0, false));
-        assertNull(PriceList.getInstance().findService("Diagnostyka komputerowa"));
-    }
-
-    @Test
-    public void testPriceDependsOnRateType() {
-        ServiceItem brakeRepair = new ServiceItem("Naprawa układu hamulcowego", 150.0, false);
-        ServiceItem tyreChange = new ServiceItem("Wymiana opon", 100.0, true);
-        PriceList.getInstance().addService(brakeRepair);
-        PriceList.getInstance().addService(tyreChange);
-
-        assertEquals(300.0, PriceList.getInstance().findService("Naprawa układu hamulcowego").calculatePrice(2.0), 0.001);
-        assertEquals(100.0, PriceList.getInstance().findService("Wymiana opon").calculatePrice(2.0), 0.001);
-    }
-
-    @Test
-    public void testServicesListIsReadOnly() {
-        List&lt;ServiceItem&gt; services = PriceList.getInstance().getServices();
-
-        assertThrows(UnsupportedOperationException.class,
-                () -&gt; services.add(new ServiceItem("Wymiana akumulatora", 80.0, true)));
-    }
-
-    @Test
-    public void testOneInstanceForManyThreads() throws Exception {
-        ExecutorService executor = Executors.newFixedThreadPool(8);
-        List&lt;Callable&lt;PriceList&gt;&gt; tasks = new ArrayList&lt;&gt;();
-        for (int i = 0; i &lt; 50; i++) {
-            tasks.add(PriceList::getInstance);
-        }
-
-        Set&lt;PriceList&gt; instances = new HashSet&lt;&gt;();
-        for (Future&lt;PriceList&gt; result : executor.invokeAll(tasks)) {
-            instances.add(result.get());
-        }
-        executor.shutdown();
-
-        assertEquals(1, instances.size(), "Wszystkie wątki powinny dostać ten sam cennik");
     }
 }</code></pre>
   </section>

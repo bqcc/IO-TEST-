@@ -1,4 +1,4 @@
-# Klasy – Jakub Banasiewicz (obszar: Klient)
+# Klasy - Jakub Banasiewicz (obszar: Klient)
 
 Obszar obejmuje konta użytkowników, pojazdy klienta i rezerwacje wizyt.
 Powiązane przypadki użycia: *Dodaj pojazd*, *Zarezerwuj wizytę*.
@@ -14,9 +14,9 @@ Punkt wejścia dla operacji klienta: rejestr pojazdów i rezerwacji.
 |---|---|
 | `addVehicle(client, vehicle): boolean` | Dodaje pojazd do konta klienta. Najpierw sprawdza numer VIN; zwraca `false`, gdy pojazd o tym VIN jest już zarejestrowany. |
 | `findVehicleByVin(vin): Vehicle` | Szuka pojazdu o podanym VIN wśród pojazdów wszystkich klientów (kontrola unikalności VIN). |
-| `findFreeSlots(date): List<Date>` | Zwraca wolne terminy wizyt w danym dniu – dane do kalendarza. |
+| `findFreeSlots(date): List<Date>` | Zwraca wolne terminy wizyt w danym dniu - dane do kalendarza. |
 | `addAppointment(appointment): void` | Zapisuje rezerwację i tym samym blokuje jej termin. |
-| `findAppointmentsForDay(date): List<Appointment>` | Zwraca rezerwacje na dany dzień – lista, z której manager tworzy zlecenia. |
+| `findAppointmentsForDay(date): List<Appointment>` | Zwraca rezerwacje na dany dzień - lista, z której manager tworzy zlecenia. |
 
 ## ClientServiceImpl
 
@@ -38,7 +38,7 @@ Dziedziczą po niej `Client`, `Mechanic` i `Storekeeper`.
 |---|---|
 | `id` | Identyfikator konta. |
 | `login`, `password` | Dane logowania. |
-| `firstName`, `lastName` | Imię i nazwisko – używane m.in. na fakturze i w szczegółach rezerwacji. |
+| `firstName`, `lastName` | Imię i nazwisko - używane m.in. na fakturze i w szczegółach rezerwacji. |
 
 | Metoda | Co robi |
 |---|---|

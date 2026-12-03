@@ -1,4 +1,4 @@
-# Klasy – Łukasz Bera (obszar: Mechanik)
+# Klasy - Łukasz Bera (obszar: Mechanik)
 
 Obszar obejmuje zlecenia naprawy, wykonane naprawy, historię statusów i
 kosztorysy dodatkowych prac. Powiązane przypadki użycia: *Wprowadź wykonaną
@@ -18,9 +18,9 @@ Rejestr zleceń naprawy i mechaników. Sama logika zlecenia jest w klasie
 | `addOrder(order): void` | Zapisuje nowe zlecenie. |
 | `findOrder(id): RepairOrder` | Zwraca zlecenie o podanym identyfikatorze. |
 | `findOrdersByMechanic(mechanic): List<RepairOrder>` | Lista „Moje zlecenia” mechanika. |
-| `findOrdersByClient(client): List<RepairOrder>` | Zlecenia klienta – do śledzenia statusu. |
+| `findOrdersByClient(client): List<RepairOrder>` | Zlecenia klienta - do śledzenia statusu. |
 | `findServiceHistory(vehicle): List<RepairOrder>` | Historia serwisowa pojazdu. |
-| `findAvailableMechanics(date): List<Mechanic>` | Mechanicy dostępni danego dnia – do przydziału zlecenia. |
+| `findAvailableMechanics(date): List<Mechanic>` | Mechanicy dostępni danego dnia - do przydziału zlecenia. |
 
 ## RepairOrderServiceImpl
 
@@ -115,7 +115,7 @@ Kosztorys usunięcia dodatkowej usterki, który klient akceptuje lub odrzuca.
 
 | Pole | Znaczenie |
 |---|---|
-| `id` | Identyfikator – zlecenie może mieć kilka kosztorysów. |
+| `id` | Identyfikator - zlecenie może mieć kilka kosztorysów. |
 | `faultDescription` | Opis dodatkowej usterki. |
 | `services` | Potrzebne usługi z cennika (asocjacja „wycenia”, 0..* do 1..*). |
 | `parts: List<PartItem>` | Potrzebne części z ilościami (kompozycja „wycenia”). |
@@ -130,5 +130,5 @@ Kosztorys usunięcia dodatkowej usterki, który klient akceptuje lub odrzuca.
 
 ## EstimateStatus (typ wyliczeniowy)
 
-`PENDING` – czeka na decyzję klienta, `ACCEPTED` – zaakceptowany,
-`REJECTED` – odrzucony.
+`PENDING` - czeka na decyzję klienta, `ACCEPTED` - zaakceptowany,
+`REJECTED` - odrzucony.
