@@ -172,7 +172,8 @@ classDiagram
 
 - `ServiceItem` - **pyłek** (stan wewnętrzny, wspólny dla wszystkich napraw),
 - `Repair` - **kontekst** (stan zewnętrzny: opis czynności, czas pracy),
-- `PriceList` - **fabryka pyłków** (pula usług); podkreślone elementy są statyczne (Singleton).
+- `PriceList` - **fabryka pyłków** (pula usług); `instance` i `getInstance()` są statyczne
+  (Singleton), w diagramie PlantUML w raporcie są podkreślone.
 
 ### Strzałki
 
