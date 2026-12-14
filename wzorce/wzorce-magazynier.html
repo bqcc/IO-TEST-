@@ -412,6 +412,355 @@ public class PartIssueFactoryTest {
     }
 }</code></pre>
   </section>
+
+  <section class="pattern">
+    <h5>Adapter</h5>
+    <p class="author">Kacper Bednarz</p>
+    <h6>Problem</h6>
+    <div class="pattern-problem">
+      <p>
+        W przypadku użycia „Zamów części u dostawcy” magazynier potwierdza zamówienie, system
+        zapisuje je ze statusem „wysłane” (krok 8) i wysyła do dostawcy (krok 9). Jeżeli
+        wysłanie się nie powiedzie, zamówienie jest zapisywane do ponownej wysyłki (przepływ
+        alternatywny 9, status <code>TO_RESEND</code>). Dostawca to zewnętrzna firma (słownik
+        pojęć), więc zamówienie trafia do jej własnego systemu zamówień, którego nie możemy
+        zmienić.
+      </p>
+      <p>
+        Systemy dostawców mają różne interfejsy. Hurtownia przyjmuje zamówienie jako jeden
+        tekst „numer katalogowy;ilość” i zwraca numer zamówienia albo -1, a producent przyjmuje
+        numer części i ilość jako tekst i odpowiada słowem „PRZYJETE” albo „ODRZUCONE”. Metoda
+        <code>SupplierOrder.send()</code> z diagramu klas ma tylko zwrócić, czy wysłanie się
+        udało. Gdyby znała szczegóły każdego systemu, potrzebowałaby osobnego kodu dla każdego
+        dostawcy, a każdy nowy dostawca wymagałby jej zmiany.
+      </p>
+    </div>
+    <h6>Rozwiązanie</h6>
+    <div class="pattern-description">
+      <p>
+        Adapter pozwala współpracować klasom o niezgodnych interfejsach. Opakowuje obiekt z
+        jednym interfejsem i udostępnia interfejs, którego oczekuje system.
+      </p>
+      <ul>
+        <li>
+          <code>SupplierSystem</code> - interfejs docelowy z metodą
+          <code>sendOrder(catalogNumber, quantity)</code>, która zwraca <code>true</code>, gdy
+          dostawca przyjął zamówienie.
+        </li>
+        <li>
+          <code>WholesalerApi</code> i <code>ManufacturerApi</code> - klasy adaptowane, czyli
+          systemy zamówień dostawców. W kodzie są symulacją: pole <code>online</code> pozwala
+          sprawdzić sytuację, w której system dostawcy nie przyjmuje zamówień.
+        </li>
+        <li>
+          <code>WholesalerAdapter</code> i <code>ManufacturerAdapter</code> - adaptery.
+          Implementują <code>SupplierSystem</code>, tłumaczą wywołanie <code>sendOrder()</code>
+          na format dostawcy, a jego odpowiedź na <code>true</code> albo <code>false</code>.
+        </li>
+        <li>
+          <code>Supplier</code> - dostawca z diagramu klas z nowym polem <code>system</code>,
+          czyli systemem zamówień tego dostawcy.
+        </li>
+        <li>
+          <code>SupplierOrder</code> - klient adaptera. Metoda <code>send()</code> korzysta tylko
+          z interfejsu <code>SupplierSystem</code> i ustawia status <code>SENT</code> albo
+          <code>TO_RESEND</code>. Ponowne wywołanie <code>send()</code> to ponowna wysyłka
+          zamówienia.
+        </li>
+      </ul>
+      <p>
+        Adapter przechowuje obiekt systemu dostawcy w polu (adapter obiektowy), tak jak w
+        przykładzie z materiałów. Dodanie dostawcy z innym systemem wymaga tylko nowego
+        adaptera, a klasa <code>SupplierOrder</code> się nie zmienia. Klasy
+        <code>Supplier</code>, <code>SupplierOrder</code> i <code>SparePart</code> są w kodzie
+        uproszczone do pól potrzebnych przy wysyłaniu zamówienia.
+      </p>
+    </div>
+    <h6>Diagram klas</h6>
+    <p class="uml pattern-diagram">
+      @startuml
+      skinparam classAttributeIconSize 0
+      title Adapter - wysylanie zamowien do systemow dostawcow
+
+      interface SupplierSystem {
+        +sendOrder(catalogNumber: String, quantity: int): boolean
+      }
+      class WholesalerAdapter {
+        -wholesalerApi: WholesalerApi
+        +WholesalerAdapter(wholesalerApi: WholesalerApi)
+        +sendOrder(catalogNumber: String, quantity: int): boolean
+      }
+      class ManufacturerAdapter {
+        -manufacturerApi: ManufacturerApi
+        +ManufacturerAdapter(manufacturerApi: ManufacturerApi)
+        +sendOrder(catalogNumber: String, quantity: int): boolean
+      }
+      class WholesalerApi {
+        -online: boolean
+        -lastOrderNumber: int
+        -lastOrderLine: String
+        +WholesalerApi(online: boolean)
+        +placeOrder(orderLine: String): int
+        +setOnline(online: boolean): void
+      }
+      class ManufacturerApi {
+        -online: boolean
+        -lastOrder: String
+        +ManufacturerApi(online: boolean)
+        +submitOrder(partNumber: String, pieces: String): String
+      }
+      class Supplier {
+        -name: String
+        -system: SupplierSystem
+        +Supplier(name: String, system: SupplierSystem)
+        +getSystem(): SupplierSystem
+      }
+      class SupplierOrder {
+        -supplier: Supplier
+        -part: SparePart
+        -quantity: int
+        -status: SupplierOrderStatus
+        +SupplierOrder(supplier: Supplier, part: SparePart, quantity: int)
+        +send(): boolean
+      }
+      class SparePart {
+        -catalogNumber: String
+        -name: String
+        +SparePart(catalogNumber: String, name: String)
+      }
+      enum SupplierOrderStatus {
+        SENT
+        TO_RESEND
+        PARTIALLY_COMPLETED
+        COMPLETED
+      }
+      SupplierSystem &lt;|.. WholesalerAdapter
+      SupplierSystem &lt;|.. ManufacturerAdapter
+      WholesalerAdapter "1" --&gt; "1" WholesalerApi : adaptuje
+      ManufacturerAdapter "1" --&gt; "1" ManufacturerApi : adaptuje
+      Supplier "1" --&gt; "1" SupplierSystem : zamawia przez
+      SupplierOrder "0..*" --&gt; "1" Supplier : skladane u
+      SupplierOrder "0..*" --&gt; "1" SparePart : dotyczy
+      SupplierOrder --&gt; "1" SupplierOrderStatus : ma
+      @enduml
+    </p>
+    <h6>Kod wzorca</h6>
+    <pre class="pattern-code"><code class="lang-java">// Interfejs docelowy - tak system warsztatu wysyła zamówienie do dostawcy
+public interface SupplierSystem {
+
+    // Zwraca true, gdy dostawca przyjął zamówienie
+    boolean sendOrder(String catalogNumber, int quantity);
+}
+
+// Zewnętrzny system zamówień hurtowni (klasa adaptowana) - nie możemy go zmienić.
+// Przyjmuje zamówienie jako jeden tekst "numer katalogowy;ilość"
+// i zwraca numer zamówienia w hurtowni albo -1, gdy zamówienia nie przyjęto.
+public class WholesalerApi {
+    // Symulacja dostępności systemu hurtowni
+    private boolean online;
+    private int lastOrderNumber = 1000;
+    private String lastOrderLine;
+
+    public WholesalerApi(boolean online) {
+        this.online = online;
+    }
+
+    public int placeOrder(String orderLine) {
+        if (!online) {
+            return -1;
+        }
+        lastOrderLine = orderLine;
+        lastOrderNumber++;
+        return lastOrderNumber;
+    }
+
+    public void setOnline(boolean online) {
+        this.online = online;
+    }
+
+    public String getLastOrderLine() { return lastOrderLine; }
+}
+
+// Zewnętrzny system zamówień producenta części (klasa adaptowana) - nie możemy go zmienić.
+// Przyjmuje numer części i ilość jako tekst i odpowiada słowem "PRZYJETE" albo "ODRZUCONE".
+public class ManufacturerApi {
+    // Symulacja dostępności systemu producenta
+    private boolean online;
+    private String lastOrder;
+
+    public ManufacturerApi(boolean online) {
+        this.online = online;
+    }
+
+    public String submitOrder(String partNumber, String pieces) {
+        if (!online) {
+            return "ODRZUCONE";
+        }
+        lastOrder = partNumber + " x " + pieces;
+        return "PRZYJETE";
+    }
+
+    public String getLastOrder() { return lastOrder; }
+}
+
+// Adapter hurtowni - skleja numer i ilość w jeden tekst, a numer zamówienia zamienia na true/false
+public class WholesalerAdapter implements SupplierSystem {
+    private WholesalerApi wholesalerApi;
+
+    public WholesalerAdapter(WholesalerApi wholesalerApi) {
+        this.wholesalerApi = wholesalerApi;
+    }
+
+    @Override
+    public boolean sendOrder(String catalogNumber, int quantity) {
+        String orderLine = catalogNumber + ";" + quantity;
+        int orderNumber = wholesalerApi.placeOrder(orderLine);
+        // Hurtownia zwraca -1, gdy nie przyjęła zamówienia
+        return orderNumber != -1;
+    }
+}
+
+// Adapter producenta - zamienia ilość na tekst, a odpowiedź tekstową na true/false
+public class ManufacturerAdapter implements SupplierSystem {
+    private ManufacturerApi manufacturerApi;
+
+    public ManufacturerAdapter(ManufacturerApi manufacturerApi) {
+        this.manufacturerApi = manufacturerApi;
+    }
+
+    @Override
+    public boolean sendOrder(String catalogNumber, int quantity) {
+        String answer = manufacturerApi.submitOrder(catalogNumber, String.valueOf(quantity));
+        return answer.equals("PRZYJETE");
+    }
+}
+
+// Dostawca części (uproszczony) - ma przypisany swój system zamówień
+public class Supplier {
+    private String name;
+    private SupplierSystem system;
+
+    public Supplier(String name, SupplierSystem system) {
+        this.name = name;
+        this.system = system;
+    }
+
+    public SupplierSystem getSystem() { return system; }
+}
+
+// Zamówienie u dostawcy - korzysta tylko z interfejsu docelowego
+public class SupplierOrder {
+    private Supplier supplier;
+    private SparePart part;
+    private int quantity;
+    private SupplierOrderStatus status;
+
+    // Krok 8 przypadku użycia "Zamów części u dostawcy": zamówienie zapisane ze statusem "wysłane"
+    public SupplierOrder(Supplier supplier, SparePart part, int quantity) {
+        this.supplier = supplier;
+        this.part = part;
+        this.quantity = quantity;
+        this.status = SupplierOrderStatus.SENT;
+    }
+
+    // Krok 9: wysłanie zamówienia do dostawcy - zamówienie nie wie, jaki system ma dostawca
+    public boolean send() {
+        boolean sent = supplier.getSystem().sendOrder(part.getCatalogNumber(), quantity);
+        if (sent) {
+            status = SupplierOrderStatus.SENT;
+        } else {
+            // Przepływ alternatywny 9: wysłanie nie powiodło się - zamówienie do ponownej wysyłki
+            status = SupplierOrderStatus.TO_RESEND;
+        }
+        return sent;
+    }
+
+    public SupplierOrderStatus getStatus() { return status; }
+}
+
+// Część zamienna z katalogu magazynu (uproszczona)
+public class SparePart {
+    private String catalogNumber;
+    private String name;
+
+    public SparePart(String catalogNumber, String name) {
+        this.catalogNumber = catalogNumber;
+        this.name = name;
+    }
+
+    public String getCatalogNumber() { return catalogNumber; }
+}
+
+public enum SupplierOrderStatus {
+    SENT,
+    TO_RESEND,
+    PARTIALLY_COMPLETED,
+    COMPLETED
+}</code></pre>
+    <h6>Kod testowy wzorca</h6>
+    <pre class="pattern-test-code"><code class="lang-java">import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+public class SupplierAdapterTest {
+    private SparePart brakePads;
+
+    @BeforeEach
+    public void setUp() {
+        brakePads = new SparePart("KL-10", "Klocki hamulcowe");
+    }
+
+    @Test
+    public void testOrderIsSentToWholesaler() {
+        WholesalerApi wholesalerApi = new WholesalerApi(true);
+        Supplier wholesaler = new Supplier("Hurtownia części", new WholesalerAdapter(wholesalerApi));
+        SupplierOrder order = new SupplierOrder(wholesaler, brakePads, 20);
+
+        assertTrue(order.send());
+        assertEquals(SupplierOrderStatus.SENT, order.getStatus());
+        // Adapter zamienił numer katalogowy i ilość na format hurtowni
+        assertEquals("KL-10;20", wholesalerApi.getLastOrderLine());
+    }
+
+    @Test
+    public void testOrderIsSentToManufacturer() {
+        ManufacturerApi manufacturerApi = new ManufacturerApi(true);
+        Supplier manufacturer = new Supplier("Producent klocków", new ManufacturerAdapter(manufacturerApi));
+        SupplierOrder order = new SupplierOrder(manufacturer, brakePads, 50);
+
+        assertTrue(order.send());
+        assertEquals(SupplierOrderStatus.SENT, order.getStatus());
+        // Adapter zamienił ilość na tekst w formacie producenta
+        assertEquals("KL-10 x 50", manufacturerApi.getLastOrder());
+    }
+
+    @Test
+    public void testRejectedOrderIsMarkedToResend() {
+        Supplier manufacturer = new Supplier("Producent klocków", new ManufacturerAdapter(new ManufacturerApi(false)));
+        SupplierOrder order = new SupplierOrder(manufacturer, brakePads, 50);
+
+        assertFalse(order.send());
+        assertEquals(SupplierOrderStatus.TO_RESEND, order.getStatus());
+    }
+
+    @Test
+    public void testOrderCanBeResent() {
+        WholesalerApi wholesalerApi = new WholesalerApi(false);
+        Supplier wholesaler = new Supplier("Hurtownia części", new WholesalerAdapter(wholesalerApi));
+        SupplierOrder order = new SupplierOrder(wholesaler, brakePads, 20);
+
+        // System hurtowni nie działa - przepływ alternatywny 9
+        assertFalse(order.send());
+        assertEquals(SupplierOrderStatus.TO_RESEND, order.getStatus());
+
+        // System hurtowni znów działa - ponowna wysyłka się udaje
+        wholesalerApi.setOnline(true);
+        assertTrue(order.send());
+        assertEquals(SupplierOrderStatus.SENT, order.getStatus());
+    }
+}</code></pre>
+  </section>
 </article>
 
 </body>

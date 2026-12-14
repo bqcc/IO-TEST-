@@ -270,6 +270,256 @@ public class PartRequestBuilderTest {
     }
 }</code></pre>
   </section>
+
+  <section class="pattern">
+    <h5>Pyłek</h5>
+    <p class="author">Łukasz Bera</p>
+    <h6>Problem</h6>
+    <div class="pattern-problem">
+      <p>
+        W przypadku użycia „Wprowadź wykonaną naprawę” system wyświetla formularz z listą usług
+        z cennika (krok 6), mechanik wybiera rodzaj usługi, wpisuje opis czynności i czas pracy
+        (krok 7), a system przelicza koszt zlecenia na podstawie cennika usług (krok 11). Tak
+        samo w przypadku użycia „Zgłoś dodatkową usterkę” mechanik wybiera do kosztorysu usługi
+        z cennika. Naprawy są zapisywane w każdym zleceniu, więc z czasem w systemie są ich
+        tysiące, a cennik ma kilkadziesiąt usług. Wiele napraw dotyczy tej samej usługi, np.
+        „Wymiana oleju”.
+      </p>
+      <p>
+        Dane usługi (nazwa, stawka, informacja, czy to cena stała) są takie same dla wszystkich
+        napraw tego rodzaju. Naprawy różnią się tylko opisem czynności i czasem pracy. Gdyby
+        każda naprawa miała własną kopię usługi, te same dane byłyby powielone w tysiącach
+        obiektów, a naprawa byłaby wyceniana według swojej kopii, a nie według usługi zapisanej
+        w cenniku.
+      </p>
+    </div>
+    <h6>Rozwiązanie</h6>
+    <div class="pattern-description">
+      <p>
+        Pyłek pozwala współdzielić jeden obiekt przez wiele innych obiektów. Dane wspólne (stan
+        wewnętrzny) są przechowywane raz, w pyłku. Dane inne dla każdego użycia (stan
+        zewnętrzny) zostają w obiekcie, który korzysta z pyłka, i są przekazywane do metod pyłka
+        jako parametry.
+      </p>
+      <ul>
+        <li>
+          <code>ServiceItem</code> - pyłek. Stan wewnętrzny to nazwa, stawka i informacja, czy
+          to cena stała. Pola są stałe (<code>final</code>), więc współdzielenie usługi jest
+          bezpieczne. Metoda <code>calculatePrice(workTime)</code> z diagramu klas dostaje stan
+          zewnętrzny - czas pracy - jako parametr.
+        </li>
+        <li>
+          <code>Repair</code> - kontekst pyłka. Przechowuje stan zewnętrzny (opis czynności i
+          czas pracy) oraz tylko odwołanie do usługi. Metoda <code>calculateCost()</code>
+          przekazuje czas pracy do usługi.
+        </li>
+        <li>
+          <code>PriceList</code> - fabryka pyłków i pula usług. <code>findService()</code>
+          zwraca istniejący, wspólny obiekt usługi, a <code>addService()</code> nie pozwala dodać
+          drugiej usługi o tej samej nazwie (przepływ alternatywny 7 przypadku użycia „Dodaj
+          usługę do cennika”), więc każda usługa jest w systemie jednym obiektem.
+        </li>
+      </ul>
+      <p>
+        Taką strukturę pokazuje już diagram klas: asocjacja „według usługi” między
+        <code>Repair</code> a <code>ServiceItem</code> ma liczności 0..* do 1, czyli wiele
+        napraw wskazuje jedną usługę. Z tych samych obiektów usług korzystają kosztorysy
+        (asocjacja „wycenia”). Fabryka nie tworzy usługi na żądanie mechanika, bo usługi do
+        cennika dodaje manager. Cennik jest jednocześnie Singletonem (wzorzec Singleton): pula
+        współdzielonych obiektów musi być jedna, dlatego fabryka pyłków często jest Singletonem.
+        Klasa <code>Repair</code> jest w kodzie uproszczona do robocizny, bez użytych części.
+      </p>
+    </div>
+    <h6>Diagram klas</h6>
+    <p class="uml pattern-diagram">
+      @startuml
+      skinparam classAttributeIconSize 0
+      title Pylek - uslugi z cennika w naprawach
+
+      class PriceList {
+        -{static} instance: PriceList
+        -services: List&lt;ServiceItem&gt;
+        -PriceList()
+        +{static} getInstance(): PriceList
+        +addService(service: ServiceItem): boolean
+        +findService(name: String): ServiceItem
+      }
+      class ServiceItem {
+        -name: String
+        -rate: double
+        -fixedPrice: boolean
+        +ServiceItem(name: String, rate: double, fixedPrice: boolean)
+        +calculatePrice(workTime: double): double
+        +getName(): String
+      }
+      class Repair {
+        -service: ServiceItem
+        -description: String
+        -workTime: double
+        +Repair(service: ServiceItem, description: String, workTime: double)
+        +calculateCost(): double
+        +getService(): ServiceItem
+      }
+      note right of ServiceItem
+        pylek - stan wewnetrzny
+        (wspolny dla wszystkich napraw)
+      end note
+      note right of Repair
+        kontekst - stan zewnetrzny
+        (opis czynnosci, czas pracy)
+      end note
+      PriceList "1" o--&gt; "0..*" ServiceItem : pula uslug
+      Repair "0..*" --&gt; "1" ServiceItem : wedlug uslugi
+      @enduml
+    </p>
+    <h6>Kod wzorca</h6>
+    <pre class="pattern-code"><code class="lang-java">// Pyłek - usługa z cennika, wspólna dla wszystkich napraw tego rodzaju
+public class ServiceItem {
+    // Stan wewnętrzny - taki sam dla każdej naprawy, dlatego pola są stałe (final)
+    private final String name;
+    private final double rate;
+    private final boolean fixedPrice;
+
+    public ServiceItem(String name, double rate, boolean fixedPrice) {
+        this.name = name;
+        this.rate = rate;
+        this.fixedPrice = fixedPrice;
+    }
+
+    // Stan zewnętrzny (czas pracy konkretnej naprawy) przychodzi jako parametr
+    public double calculatePrice(double workTime) {
+        if (fixedPrice) {
+            return rate;
+        }
+        return rate * workTime;
+    }
+
+    public String getName() { return name; }
+}
+
+import java.util.ArrayList;
+import java.util.List;
+
+// Fabryka pyłków - cennik usług.
+// Cennik jest też Singletonem (wzorzec Singleton), bo w warsztacie obowiązuje jeden cennik.
+public class PriceList {
+    private static PriceList instance;
+
+    // Pula współdzielonych usług
+    private List&lt;ServiceItem&gt; services = new ArrayList&lt;&gt;();
+
+    private PriceList() {
+    }
+
+    public static PriceList getInstance() {
+        if (instance == null) {
+            instance = new PriceList();
+        }
+        return instance;
+    }
+
+    // Manager dodaje usługę ("Dodaj usługę do cennika").
+    // Usługa o tej samej nazwie nie powstaje drugi raz (przepływ alternatywny 7),
+    // więc każda usługa jest w systemie jednym obiektem.
+    public boolean addService(ServiceItem service) {
+        if (findService(service.getName()) != null) {
+            return false;
+        }
+        services.add(service);
+        return true;
+    }
+
+    // Zwraca istniejący, współdzielony obiekt usługi albo null, gdy takiej usługi nie ma
+    public ServiceItem findService(String name) {
+        for (ServiceItem service : services) {
+            if (service.getName().equalsIgnoreCase(name)) {
+                return service;
+            }
+        }
+        return null;
+    }
+}
+
+// Kontekst pyłka - wykonana naprawa.
+// Przechowuje stan zewnętrzny (opis czynności i czas pracy) i tylko odwołanie do usługi z cennika.
+public class Repair {
+    private ServiceItem service;
+    private String description;
+    private double workTime;
+
+    public Repair(ServiceItem service, String description, double workTime) {
+        this.service = service;
+        this.description = description;
+        this.workTime = workTime;
+    }
+
+    // Koszt robocizny: wspólna usługa z cennika i czas pracy tej naprawy
+    public double calculateCost() {
+        return service.calculatePrice(workTime);
+    }
+
+    public ServiceItem getService() { return service; }
+
+    public String getDescription() { return description; }
+}</code></pre>
+    <h6>Kod testowy wzorca</h6>
+    <pre class="pattern-test-code"><code class="lang-java">import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
+
+// Cennik jest wspólny dla wszystkich testów (Singleton), dlatego każdy test używa innych nazw usług
+public class ServiceItemFlyweightTest {
+
+    @Test
+    public void testRepairsShareOneServiceObject() {
+        PriceList priceList = PriceList.getInstance();
+        priceList.addService(new ServiceItem("Wymiana świec zapłonowych", 90.0, true));
+
+        // Dwie naprawy w dwóch zleceniach - mechanik za każdym razem wybiera usługę z cennika
+        Repair repair1 = new Repair(priceList.findService("Wymiana świec zapłonowych"), "Wymiana 4 świec", 0.5);
+        Repair repair2 = new Repair(priceList.findService("wymiana świec zapłonowych"), "Wymiana 6 świec", 1.0);
+
+        assertSame(repair1.getService(), repair2.getService(), "Naprawy powinny wskazywać tę samą usługę");
+        // Stan zewnętrzny każdej naprawy jest osobny
+        assertNotEquals(repair1.getDescription(), repair2.getDescription());
+    }
+
+    @Test
+    public void testWorkTimeIsTakenFromRepair() {
+        PriceList priceList = PriceList.getInstance();
+        priceList.addService(new ServiceItem("Diagnostyka zawieszenia", 120.0, false));
+        ServiceItem diagnostics = priceList.findService("Diagnostyka zawieszenia");
+
+        Repair shortRepair = new Repair(diagnostics, "Sprawdzenie przedniego zawieszenia", 0.5);
+        Repair longRepair = new Repair(diagnostics, "Pełna diagnostyka zawieszenia", 2.0);
+
+        // Ten sam pyłek, inny czas pracy - inny koszt
+        assertEquals(60.0, shortRepair.calculateCost(), 0.001);
+        assertEquals(240.0, longRepair.calculateCost(), 0.001);
+    }
+
+    @Test
+    public void testFixedPriceDoesNotDependOnWorkTime() {
+        PriceList priceList = PriceList.getInstance();
+        priceList.addService(new ServiceItem("Wymiana płynu chłodniczego", 100.0, true));
+        ServiceItem coolant = priceList.findService("Wymiana płynu chłodniczego");
+
+        assertEquals(100.0, new Repair(coolant, "Wymiana płynu", 0.5).calculateCost(), 0.001);
+        assertEquals(100.0, new Repair(coolant, "Wymiana płynu i odpowietrzenie", 1.5).calculateCost(), 0.001);
+    }
+
+    @Test
+    public void testServiceWithSameNameIsNotCreatedTwice() {
+        PriceList priceList = PriceList.getInstance();
+        ServiceItem alignment = new ServiceItem("Ustawienie zbieżności", 100.0, true);
+        assertTrue(priceList.addService(alignment));
+
+        assertFalse(priceList.addService(new ServiceItem("Ustawienie zbieżności", 130.0, true)));
+        // Cennik dalej wydaje pierwszy obiekt usługi
+        assertSame(alignment, priceList.findService("Ustawienie zbieżności"));
+    }
+}</code></pre>
+  </section>
 </article>
 
 </body>

@@ -215,6 +215,390 @@ public class PriceListTest {
     }
 }</code></pre>
   </section>
+
+  <section class="pattern">
+    <h5>Fasada</h5>
+    <p class="author">Dawid Woźniak</p>
+    <h6>Problem</h6>
+    <div class="pattern-problem">
+      <p>
+        W przypadku użycia „Utwórz zlecenie naprawy na podstawie rezerwacji” manager jedną
+        decyzją - zapisaniem zlecenia (krok 9) - uruchamia operacje na klasach z kilku obszarów
+        systemu: na rezerwacji (<code>Appointment</code>) i pojeździe (<code>Vehicle</code>) z
+        obszaru klienta oraz na mechaniku (<code>Mechanic</code>), zleceniu
+        (<code>RepairOrder</code>) i rejestrze zleceń (<code>RepairOrderService</code>) z obszaru
+        mechanika. Kroki muszą być wykonane w odpowiedniej kolejności: rezerwacja musi być
+        potwierdzona (przepływ alternatywny 5), mechanik musi być obecny w dniu wizyty
+        (dołączony przypadek użycia „Przydziel zlecenie mechanikowi”), a przebieg nie może być
+        mniejszy niż ostatnio zapisany (przepływ alternatywny 10). Dopiero wtedy powstaje
+        zlecenie ze statusem „przyjęte” (krok 11), a rezerwacja zostaje oznaczona jako
+        zrealizowana (krok 12).
+      </p>
+      <p>
+        Gdy któryś warunek nie jest spełniony, system wraca do formularza i nic nie może zostać
+        zapisane, np. zrealizowana rezerwacja bez zlecenia. Gdyby formularz managera wywoływał
+        te operacje bezpośrednio, musiałby znać pięć klas z dwóch obszarów systemu i sam pilnować
+        kolejności kroków.
+      </p>
+    </div>
+    <h6>Rozwiązanie</h6>
+    <div class="pattern-description">
+      <p>
+        Fasada udostępnia jeden prosty interfejs do zbioru klas podsystemu i ukrywa, jak te
+        klasy ze sobą współpracują.
+      </p>
+      <ul>
+        <li>
+          <code>VehicleIntakeFacade</code> - fasada przyjęcia pojazdu do warsztatu. Jej metoda
+          <code>createOrder(appointment, mileage, mechanic)</code> wykonuje kroki 9-12: najpierw
+          sprawdza wszystkie warunki, a dopiero potem aktualizuje przebieg, tworzy zlecenie,
+          zapisuje je w rejestrze zleceń i oznacza rezerwację jako zrealizowaną.
+        </li>
+        <li>
+          <code>Appointment</code>, <code>Vehicle</code>, <code>Mechanic</code>,
+          <code>RepairOrder</code> i <code>RepairOrderService</code> - klasy podsystemu z
+          diagramu klas. Fasada korzysta z ich metod (<code>isAvailable()</code>,
+          <code>updateMileage()</code>, <code>addOrder()</code>, <code>markCompleted()</code>) i
+          niczego w nich nie zmienia.
+        </li>
+      </ul>
+      <p>
+        Fasada nie zabrania korzystania z klas podsystemu bezpośrednio, np. rezerwację nadal
+        potwierdza się metodą <code>confirm()</code>. Jest tylko jednym punktem wejścia dla
+        całego procesu przyjęcia pojazdu, tak jak w przykładzie z materiałów fasada rezerwuje
+        całą podróż. Wzorzec nie dotyczy kontroli dostępu: fasada nie sprawdza, kto jest
+        zalogowany, tylko porządkuje kroki procesu biznesowego. Klasy podsystemu są w kodzie
+        uproszczone do pól i metod potrzebnych przy przyjęciu pojazdu.
+      </p>
+    </div>
+    <h6>Diagram klas</h6>
+    <p class="uml pattern-diagram">
+      @startuml
+      skinparam classAttributeIconSize 0
+      title Fasada - przyjecie pojazdu do warsztatu
+
+      class VehicleIntakeFacade {
+        -orderService: RepairOrderService
+        +VehicleIntakeFacade(orderService: RepairOrderService)
+        +createOrder(appointment: Appointment, mileage: int, mechanic: Mechanic): RepairOrder
+      }
+      class Appointment {
+        -dateTime: LocalDateTime
+        -vehicle: Vehicle
+        -status: AppointmentStatus
+        +Appointment(vehicle: Vehicle, dateTime: LocalDateTime)
+        +confirm(): void
+        +markCompleted(): void
+      }
+      class Vehicle {
+        -vin: String
+        -make: String
+        -model: String
+        -mileage: int
+        +Vehicle(vin: String, make: String, model: String)
+        +updateMileage(mileage: int): void
+      }
+      class Mechanic {
+        -absences: List&lt;LocalDate&gt;
+        +addAbsence(date: LocalDate): void
+        +isAvailable(date: LocalDate): boolean
+      }
+      class RepairOrder {
+        -acceptanceDate: LocalDate
+        -mileage: int
+        -status: RepairOrderStatus
+        -appointment: Appointment
+        -mechanic: Mechanic
+        +RepairOrder(appointment: Appointment, mileage: int, mechanic: Mechanic)
+      }
+      interface RepairOrderService {
+        +addOrder(order: RepairOrder): void
+        +findOrdersByMechanic(mechanic: Mechanic): List&lt;RepairOrder&gt;
+      }
+      class RepairOrderServiceImpl {
+        -orders: List&lt;RepairOrder&gt;
+        +addOrder(order: RepairOrder): void
+        +findOrdersByMechanic(mechanic: Mechanic): List&lt;RepairOrder&gt;
+      }
+      enum AppointmentStatus {
+        PENDING_CONFIRMATION
+        CONFIRMED
+        COMPLETED
+      }
+      enum RepairOrderStatus {
+        ACCEPTED
+        IN_PROGRESS
+        WAITING_FOR_PARTS
+        WAITING_FOR_ESTIMATE_APPROVAL
+        COMPLETED
+        SETTLED
+      }
+      VehicleIntakeFacade "1" --&gt; "1" RepairOrderService : zapisuje zlecenia w
+      VehicleIntakeFacade ..&gt; Appointment : sprawdza i zamyka
+      VehicleIntakeFacade ..&gt; Mechanic : sprawdza dostepnosc
+      VehicleIntakeFacade ..&gt; Vehicle : aktualizuje przebieg
+      VehicleIntakeFacade ..&gt; RepairOrder : &lt;&lt; create &gt;&gt;
+      RepairOrderService &lt;|.. RepairOrderServiceImpl
+      RepairOrderServiceImpl "1" --&gt; "0..*" RepairOrder : przechowuje
+      Appointment "0..*" --&gt; "1" Vehicle : dotyczy
+      Appointment --&gt; "1" AppointmentStatus : ma
+      RepairOrder "0..1" --&gt; "1" Appointment : powstaje z
+      RepairOrder "0..*" --&gt; "1" Mechanic : przydzielone
+      RepairOrder --&gt; "1" RepairOrderStatus : ma
+      @enduml
+    </p>
+    <h6>Kod wzorca</h6>
+    <pre class="pattern-code"><code class="lang-java">// Fasada przyjęcia pojazdu do warsztatu
+// (przypadek użycia "Utwórz zlecenie naprawy na podstawie rezerwacji")
+public class VehicleIntakeFacade {
+    private RepairOrderService orderService;
+
+    public VehicleIntakeFacade(RepairOrderService orderService) {
+        this.orderService = orderService;
+    }
+
+    // Kroki 9-12: jedno wywołanie zamiast kilku operacji na rezerwacji, pojeździe,
+    // mechaniku i rejestrze zleceń. Najpierw sprawdzenia, potem zmiany.
+    public RepairOrder createOrder(Appointment appointment, int mileage, Mechanic mechanic) {
+        // Przepływ alternatywny 5: zlecenie powstaje tylko z potwierdzonej rezerwacji
+        if (appointment.getStatus() != AppointmentStatus.CONFIRMED) {
+            throw new IllegalStateException("Rezerwacja nie została potwierdzona");
+        }
+        // Krok 8 (przypadek użycia "Przydziel zlecenie mechanikowi"): mechanik musi być obecny w dniu wizyty
+        if (!mechanic.isAvailable(appointment.getDateTime().toLocalDate())) {
+            throw new IllegalStateException("Mechanik jest nieobecny w dniu realizacji zlecenia");
+        }
+        // Krok 10: przebieg nie może być mniejszy niż ostatnio zapisany (przepływ alternatywny 10)
+        appointment.getVehicle().updateMileage(mileage);
+
+        // Krok 11: zlecenie ze statusem "przyjęte" trafia do rejestru zleceń
+        RepairOrder order = new RepairOrder(appointment, mileage, mechanic);
+        orderService.addOrder(order);
+
+        // Krok 12: rezerwacja zostaje oznaczona jako zrealizowana
+        appointment.markCompleted();
+        return order;
+    }
+}
+
+import java.time.LocalDateTime;
+
+// Rezerwacja wizyty (uproszczona)
+public class Appointment {
+    private LocalDateTime dateTime;
+    private Vehicle vehicle;
+    private AppointmentStatus status;
+
+    public Appointment(Vehicle vehicle, LocalDateTime dateTime) {
+        this.vehicle = vehicle;
+        this.dateTime = dateTime;
+        this.status = AppointmentStatus.PENDING_CONFIRMATION;
+    }
+
+    public void confirm() {
+        status = AppointmentStatus.CONFIRMED;
+    }
+
+    public void markCompleted() {
+        status = AppointmentStatus.COMPLETED;
+    }
+
+    public LocalDateTime getDateTime() { return dateTime; }
+
+    public Vehicle getVehicle() { return vehicle; }
+
+    public AppointmentStatus getStatus() { return status; }
+}
+
+// Pojazd klienta (uproszczony)
+public class Vehicle {
+    private String vin;
+    private String make;
+    private String model;
+    private int mileage;
+
+    public Vehicle(String vin, String make, String model) {
+        this.vin = vin;
+        this.make = make;
+        this.model = model;
+    }
+
+    // Nie pozwala wpisać przebiegu mniejszego niż ostatnio zapisany
+    public void updateMileage(int mileage) {
+        if (mileage &lt; this.mileage) {
+            throw new IllegalArgumentException("Przebieg jest mniejszy niż ostatnio zapisany");
+        }
+        this.mileage = mileage;
+    }
+
+    public int getMileage() { return mileage; }
+}
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+// Mechanik (uproszczony - tylko dni nieobecności)
+public class Mechanic {
+    private List&lt;LocalDate&gt; absences = new ArrayList&lt;&gt;();
+
+    public void addAbsence(LocalDate date) {
+        absences.add(date);
+    }
+
+    public boolean isAvailable(LocalDate date) {
+        return !absences.contains(date);
+    }
+}
+
+import java.time.LocalDate;
+
+// Zlecenie naprawy (uproszczone)
+public class RepairOrder {
+    private LocalDate acceptanceDate;
+    private int mileage;
+    private RepairOrderStatus status;
+    private Appointment appointment;
+    private Mechanic mechanic;
+
+    public RepairOrder(Appointment appointment, int mileage, Mechanic mechanic) {
+        this.appointment = appointment;
+        this.mileage = mileage;
+        this.mechanic = mechanic;
+        this.acceptanceDate = LocalDate.now();
+        this.status = RepairOrderStatus.ACCEPTED;
+    }
+
+    public RepairOrderStatus getStatus() { return status; }
+
+    public Mechanic getMechanic() { return mechanic; }
+}
+
+import java.util.List;
+
+// Rejestr zleceń naprawy (z diagramu klas tylko potrzebne metody)
+public interface RepairOrderService {
+
+    void addOrder(RepairOrder order);
+
+    List&lt;RepairOrder&gt; findOrdersByMechanic(Mechanic mechanic);
+}
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class RepairOrderServiceImpl implements RepairOrderService {
+    private List&lt;RepairOrder&gt; orders = new ArrayList&lt;&gt;();
+
+    @Override
+    public void addOrder(RepairOrder order) {
+        orders.add(order);
+    }
+
+    // Lista "Moje zlecenia" mechanika
+    @Override
+    public List&lt;RepairOrder&gt; findOrdersByMechanic(Mechanic mechanic) {
+        List&lt;RepairOrder&gt; result = new ArrayList&lt;&gt;();
+        for (RepairOrder order : orders) {
+            if (order.getMechanic() == mechanic) {
+                result.add(order);
+            }
+        }
+        return result;
+    }
+}
+
+public enum AppointmentStatus {
+    PENDING_CONFIRMATION,
+    CONFIRMED,
+    COMPLETED
+}
+
+public enum RepairOrderStatus {
+    ACCEPTED,
+    IN_PROGRESS,
+    WAITING_FOR_PARTS,
+    WAITING_FOR_ESTIMATE_APPROVAL,
+    COMPLETED,
+    SETTLED
+}</code></pre>
+    <h6>Kod testowy wzorca</h6>
+    <pre class="pattern-test-code"><code class="lang-java">import static org.junit.jupiter.api.Assertions.*;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+public class VehicleIntakeFacadeTest {
+    private RepairOrderService orderService;
+    private VehicleIntakeFacade facade;
+    private Vehicle car;
+    private Appointment appointment;
+    private Mechanic mechanic;
+
+    @BeforeEach
+    public void setUp() {
+        orderService = new RepairOrderServiceImpl();
+        facade = new VehicleIntakeFacade(orderService);
+
+        car = new Vehicle("WVWZZZ1JZXW000001", "Volkswagen", "Golf");
+        car.updateMileage(150000);
+
+        appointment = new Appointment(car, LocalDateTime.of(2026, 12, 15, 9, 0));
+        appointment.confirm();
+
+        mechanic = new Mechanic();
+    }
+
+    @Test
+    public void testCreateOrderFromAppointment() {
+        RepairOrder order = facade.createOrder(appointment, 152300, mechanic);
+
+        assertEquals(RepairOrderStatus.ACCEPTED, order.getStatus());
+        assertSame(mechanic, order.getMechanic());
+        assertEquals(152300, car.getMileage());
+        assertEquals(AppointmentStatus.COMPLETED, appointment.getStatus());
+        // Zlecenie jest widoczne na liście zleceń mechanika
+        assertTrue(orderService.findOrdersByMechanic(mechanic).contains(order));
+    }
+
+    @Test
+    public void testUnconfirmedAppointmentIsRejected() {
+        Appointment notConfirmed = new Appointment(car, LocalDateTime.of(2026, 12, 15, 11, 0));
+
+        assertThrows(IllegalStateException.class, () -&gt; facade.createOrder(notConfirmed, 152300, mechanic));
+        assertTrue(orderService.findOrdersByMechanic(mechanic).isEmpty());
+
+        // Przepływ alternatywny 5: manager potwierdza rezerwację, potem zlecenie powstaje
+        notConfirmed.confirm();
+        assertNotNull(facade.createOrder(notConfirmed, 152300, mechanic));
+    }
+
+    @Test
+    public void testLowerMileageIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -&gt; facade.createOrder(appointment, 140000, mechanic));
+
+        // Nic nie zostało zapisane
+        assertEquals(150000, car.getMileage());
+        assertEquals(AppointmentStatus.CONFIRMED, appointment.getStatus());
+        assertTrue(orderService.findOrdersByMechanic(mechanic).isEmpty());
+    }
+
+    @Test
+    public void testAbsentMechanicIsRejected() {
+        mechanic.addAbsence(LocalDate.of(2026, 12, 15));
+
+        assertThrows(IllegalStateException.class, () -&gt; facade.createOrder(appointment, 152300, mechanic));
+
+        // Nic nie zostało zapisane
+        assertEquals(150000, car.getMileage());
+        assertEquals(AppointmentStatus.CONFIRMED, appointment.getStatus());
+        assertTrue(orderService.findOrdersByMechanic(mechanic).isEmpty());
+    }
+}</code></pre>
+  </section>
 </article>
 
 </body>

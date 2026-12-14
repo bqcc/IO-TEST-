@@ -5435,6 +5435,1408 @@ public class PriceListTest {
     }
 }</code></pre>
   </section>
+
+  <section class="pattern">
+    <h5>Kompozyt</h5>
+    <p class="author">Jakub Banasiewicz</p>
+    <h6>Problem</h6>
+    <div class="pattern-problem">
+      <p>
+        Klient śledzi bieżący koszt zlecenia naprawy (przypadek użycia „Śledź status zlecenia
+        naprawy”, krok 4) i akceptuje kosztorysy dodatkowych prac, aby mieć kontrolę nad
+        końcowym kosztem naprawy. Po akceptacji kosztorysu system dodaje prace z kosztorysu do
+        zlecenia i przelicza koszt zlecenia (przypadek użycia „Zaakceptuj kosztorys dodatkowych
+        prac”, kroki 7-8). Odrzucony kosztorys nie zmienia kosztu zlecenia (przepływ
+        alternatywny 3).
+      </p>
+      <p>
+        Koszt zlecenia ma budowę drzewa. Zlecenie składa się z wykonanych napraw i
+        zaakceptowanych kosztorysów. Naprawa to robocizna według cennika i użyte części,
+        kosztorys to usługi z cennika i wyceniane części, a pozycja części
+        (<code>PartItem</code>) to cena części razy ilość. Każdy z tych elementów liczy koszt
+        inaczej. Gdyby zlecenie liczyło wszystko samo, musiałoby znać budowę napraw, kosztorysów
+        i pozycji części, osobno sumować naprawy i osobno kosztorysy, a każdy nowy rodzaj
+        elementu kosztu wymagałby zmiany kodu zlecenia.
+      </p>
+    </div>
+    <h6>Rozwiązanie</h6>
+    <div class="pattern-description">
+      <p>
+        Kompozyt pozwala składać obiekty w strukturę drzewa i traktować pojedynczy element oraz
+        całą grupę elementów w ten sam sposób.
+      </p>
+      <ul>
+        <li>
+          <code>CostElement</code> - komponent, wspólny interfejs z metodą
+          <code>calculateCost()</code>. Metodę o tej nazwie mają już w diagramie klas
+          <code>RepairOrder</code>, <code>Repair</code> i <code>PartItem</code>.
+        </li>
+        <li>
+          <code>PartItem</code> - liść. Nie ma elementów podrzędnych i sam liczy swój koszt:
+          cena części razy ilość.
+        </li>
+        <li>
+          <code>Repair</code> i <code>CostEstimate</code> - kompozyty. Do robocizny według
+          cennika dodają koszt swoich pozycji części, pytając każdą pozycję o
+          <code>calculateCost()</code>.
+        </li>
+        <li>
+          <code>RepairOrder</code> - kompozyt najwyższego poziomu. Przechowuje listę
+          <code>costElements</code> typu <code>CostElement</code>. Metoda
+          <code>addRepair()</code> dodaje naprawę, a <code>decideOnEstimate()</code> zapisuje
+          decyzję klienta i przy akceptacji dodaje kosztorys do zlecenia (kroki 7-8).
+          <code>calculateCost()</code> sumuje koszty elementów i nie sprawdza, czy element jest
+          naprawą, czy kosztorysem.
+        </li>
+      </ul>
+      <p>
+        Jedno wywołanie <code>calculateCost()</code> na zleceniu przechodzi przez całe drzewo:
+        zlecenie pyta naprawy i kosztorysy, a one pytają swoje pozycje części. Dodanie nowego
+        rodzaju elementu kosztu wymaga tylko nowej klasy implementującej
+        <code>CostElement</code>. Metoda <code>calculateCost()</code> kosztorysu odpowiada metodzie
+        <code>calculateTotal()</code> z diagramu klas, a robocizna w kosztorysie jest liczona na
+        szacowany czas usługi z cennika. W kodzie <code>decideOnEstimate()</code> przyjmuje
+        obiekt kosztorysu zamiast jego numeru, a klasy <code>RepairOrder</code>,
+        <code>ServiceItem</code> i <code>SparePart</code> są uproszczone do pól potrzebnych przy
+        liczeniu kosztu.
+      </p>
+    </div>
+    <h6>Diagram klas</h6>
+    <p class="uml pattern-diagram">
+      @startuml
+      skinparam classAttributeIconSize 0
+      title Kompozyt - koszt zlecenia naprawy
+
+      interface CostElement {
+        +calculateCost(): double
+      }
+      class RepairOrder {
+        -costElements: List&lt;CostElement&gt;
+        +addRepair(repair: Repair): void
+        +decideOnEstimate(estimate: CostEstimate, accepted: boolean): void
+        +calculateCost(): double
+      }
+      class Repair {
+        -service: ServiceItem
+        -description: String
+        -workTime: double
+        -usedParts: List&lt;PartItem&gt;
+        +Repair(service: ServiceItem, description: String, workTime: double)
+        +addUsedPart(part: SparePart, quantity: int): void
+        +calculateCost(): double
+      }
+      class CostEstimate {
+        -faultDescription: String
+        -services: List&lt;ServiceItem&gt;
+        -parts: List&lt;PartItem&gt;
+        -status: EstimateStatus
+        +CostEstimate(faultDescription: String)
+        +addService(service: ServiceItem): void
+        +addPart(part: SparePart, quantity: int): void
+        +calculateLaborCost(): double
+        +calculatePartsCost(): double
+        +calculateCost(): double
+        +accept(): void
+        +reject(): void
+      }
+      class PartItem {
+        -part: SparePart
+        -quantity: int
+        +PartItem(part: SparePart, quantity: int)
+        +calculateCost(): double
+      }
+      class ServiceItem {
+        -name: String
+        -rate: double
+        -fixedPrice: boolean
+        -estimatedTime: double
+        +ServiceItem(name: String, rate: double, fixedPrice: boolean)
+        +calculatePrice(workTime: double): double
+      }
+      class SparePart {
+        -catalogNumber: String
+        -name: String
+        -price: double
+        +SparePart(catalogNumber: String, name: String, price: double)
+      }
+      enum EstimateStatus {
+        PENDING
+        ACCEPTED
+        REJECTED
+      }
+      CostElement &lt;|.. RepairOrder
+      CostElement &lt;|.. Repair
+      CostElement &lt;|.. CostEstimate
+      CostElement &lt;|.. PartItem
+      RepairOrder "1" *--&gt; "0..*" CostElement : zawiera
+      Repair "1" *--&gt; "0..*" PartItem : zuzywa
+      CostEstimate "1" *--&gt; "0..*" PartItem : wycenia
+      Repair "0..*" --&gt; "1" ServiceItem : wedlug uslugi
+      CostEstimate "0..*" --&gt; "1..*" ServiceItem : wycenia
+      CostEstimate --&gt; "1" EstimateStatus : ma
+      PartItem "0..*" --&gt; "1" SparePart : dotyczy
+      @enduml
+    </p>
+    <h6>Kod wzorca</h6>
+    <pre class="pattern-code"><code class="lang-java">// Komponent - wspólny interfejs wszystkiego, co ma koszt w zleceniu naprawy
+public interface CostElement {
+
+    double calculateCost();
+}
+
+// Liść - pozycja części: część i ilość
+public class PartItem implements CostElement {
+    private SparePart part;
+    private int quantity;
+
+    public PartItem(SparePart part, int quantity) {
+        this.part = part;
+        this.quantity = quantity;
+    }
+
+    // Liść nie ma elementów podrzędnych - sam liczy swój koszt: cena części razy ilość
+    @Override
+    public double calculateCost() {
+        return part.getPrice() * quantity;
+    }
+}
+
+import java.util.ArrayList;
+import java.util.List;
+
+// Kompozyt - wykonana naprawa: robocizna według cennika i użyte części
+public class Repair implements CostElement {
+    private ServiceItem service;
+    private String description;
+    private double workTime;
+    private List&lt;PartItem&gt; usedParts = new ArrayList&lt;&gt;();
+
+    public Repair(ServiceItem service, String description, double workTime) {
+        this.service = service;
+        this.description = description;
+        this.workTime = workTime;
+    }
+
+    public void addUsedPart(SparePart part, int quantity) {
+        usedParts.add(new PartItem(part, quantity));
+    }
+
+    @Override
+    public double calculateCost() {
+        // Robocizna według cennika usług
+        double cost = service.calculatePrice(workTime);
+        // Koszt części - naprawa pyta o niego każdą pozycję
+        for (PartItem item : usedParts) {
+            cost += item.calculateCost();
+        }
+        return cost;
+    }
+}
+
+import java.util.ArrayList;
+import java.util.List;
+
+// Kompozyt - kosztorys dodatkowych prac: usługi z cennika i wyceniane części
+public class CostEstimate implements CostElement {
+    private String faultDescription;
+    private List&lt;ServiceItem&gt; services = new ArrayList&lt;&gt;();
+    private List&lt;PartItem&gt; parts = new ArrayList&lt;&gt;();
+    private EstimateStatus status;
+
+    public CostEstimate(String faultDescription) {
+        this.faultDescription = faultDescription;
+        this.status = EstimateStatus.PENDING;
+    }
+
+    public void addService(ServiceItem service) {
+        services.add(service);
+    }
+
+    public void addPart(SparePart part, int quantity) {
+        parts.add(new PartItem(part, quantity));
+    }
+
+    // Koszt robocizny - każda usługa jest wyceniana na szacowany czas z cennika
+    public double calculateLaborCost() {
+        double cost = 0;
+        for (ServiceItem service : services) {
+            cost += service.calculatePrice(service.getEstimatedTime());
+        }
+        return cost;
+    }
+
+    public double calculatePartsCost() {
+        double cost = 0;
+        for (PartItem item : parts) {
+            cost += item.calculateCost();
+        }
+        return cost;
+    }
+
+    // Koszt łączny kosztorysu (w diagramie klas metoda calculateTotal())
+    @Override
+    public double calculateCost() {
+        return calculateLaborCost() + calculatePartsCost();
+    }
+
+    public void accept() {
+        status = EstimateStatus.ACCEPTED;
+    }
+
+    public void reject() {
+        status = EstimateStatus.REJECTED;
+    }
+
+    public EstimateStatus getStatus() { return status; }
+}
+
+import java.util.ArrayList;
+import java.util.List;
+
+// Kompozyt najwyższego poziomu - zlecenie naprawy
+public class RepairOrder implements CostElement {
+    // Elementy kosztu zlecenia: naprawy i zaakceptowane kosztorysy
+    private List&lt;CostElement&gt; costElements = new ArrayList&lt;&gt;();
+
+    public void addRepair(Repair repair) {
+        costElements.add(repair);
+    }
+
+    // Kroki 7-8 przypadku użycia "Zaakceptuj kosztorys dodatkowych prac":
+    // po akceptacji prace z kosztorysu są dodawane do zlecenia
+    public void decideOnEstimate(CostEstimate estimate, boolean accepted) {
+        if (accepted) {
+            estimate.accept();
+            costElements.add(estimate);
+        } else {
+            // Przepływ alternatywny 3: odrzucony kosztorys nie zmienia kosztu zlecenia
+            estimate.reject();
+        }
+    }
+
+    // Bieżący koszt zlecenia - zlecenie nie wie, czy element to naprawa, czy kosztorys
+    @Override
+    public double calculateCost() {
+        double cost = 0;
+        for (CostElement element : costElements) {
+            cost += element.calculateCost();
+        }
+        return cost;
+    }
+}
+
+// Usługa z cennika (uproszczona)
+public class ServiceItem {
+    private String name;
+    // Stawka za roboczogodzinę albo cena stała
+    private double rate;
+    private boolean fixedPrice;
+    private double estimatedTime;
+
+    public ServiceItem(String name, double rate, boolean fixedPrice) {
+        this.name = name;
+        this.rate = rate;
+        this.fixedPrice = fixedPrice;
+    }
+
+    public void setEstimatedTime(double estimatedTime) {
+        this.estimatedTime = estimatedTime;
+    }
+
+    public double calculatePrice(double workTime) {
+        if (fixedPrice) {
+            return rate;
+        }
+        return rate * workTime;
+    }
+
+    public double getEstimatedTime() { return estimatedTime; }
+}
+
+// Część zamienna z katalogu magazynu (uproszczona)
+public class SparePart {
+    private String catalogNumber;
+    private String name;
+    private double price;
+
+    public SparePart(String catalogNumber, String name, double price) {
+        this.catalogNumber = catalogNumber;
+        this.name = name;
+        this.price = price;
+    }
+
+    public double getPrice() { return price; }
+}
+
+public enum EstimateStatus {
+    PENDING,
+    ACCEPTED,
+    REJECTED
+}</code></pre>
+    <h6>Kod testowy wzorca</h6>
+    <pre class="pattern-test-code"><code class="lang-java">import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+public class RepairOrderCompositeTest {
+    private SparePart brakeDisc;
+    private Repair repair;
+    private RepairOrder order;
+
+    @BeforeEach
+    public void setUp() {
+        brakeDisc = new SparePart("TH-200", "Tarcza hamulcowa", 180.0);
+        ServiceItem discReplacement = new ServiceItem("Wymiana tarcz hamulcowych", 150.0, false);
+
+        // Naprawa: 2 godziny pracy (300 zł) i dwie tarcze (360 zł)
+        repair = new Repair(discReplacement, "Wymiana przednich tarcz hamulcowych", 2.0);
+        repair.addUsedPart(brakeDisc, 2);
+
+        order = new RepairOrder();
+        order.addRepair(repair);
+    }
+
+    // Kosztorys: odpowietrzenie 80 zł (cena stała), wymiana przewodu 1 h x 120 zł, przewód 60 zł
+    private CostEstimate createEstimate() {
+        ServiceItem bleeding = new ServiceItem("Odpowietrzenie układu hamulcowego", 80.0, true);
+        ServiceItem hoseReplacement = new ServiceItem("Wymiana przewodu hamulcowego", 120.0, false);
+        hoseReplacement.setEstimatedTime(1.0);
+
+        CostEstimate estimate = new CostEstimate("Pęknięty przewód hamulcowy");
+        estimate.addService(bleeding);
+        estimate.addService(hoseReplacement);
+        estimate.addPart(new SparePart("PH-15", "Przewód hamulcowy", 60.0), 1);
+        return estimate;
+    }
+
+    @Test
+    public void testPartItemCost() {
+        PartItem item = new PartItem(brakeDisc, 2);
+
+        assertEquals(360.0, item.calculateCost(), 0.001);
+    }
+
+    @Test
+    public void testRepairCostIncludesLaborAndParts() {
+        assertEquals(660.0, repair.calculateCost(), 0.001);
+        assertEquals(660.0, order.calculateCost(), 0.001);
+    }
+
+    @Test
+    public void testEstimateCost() {
+        CostEstimate estimate = createEstimate();
+
+        assertEquals(200.0, estimate.calculateLaborCost(), 0.001);
+        assertEquals(60.0, estimate.calculatePartsCost(), 0.001);
+        assertEquals(260.0, estimate.calculateCost(), 0.001);
+    }
+
+    @Test
+    public void testAcceptedEstimateIsAddedToOrderCost() {
+        CostEstimate estimate = createEstimate();
+
+        order.decideOnEstimate(estimate, true);
+
+        assertEquals(EstimateStatus.ACCEPTED, estimate.getStatus());
+        // 660 zł za naprawę + 260 zł za kosztorys
+        assertEquals(920.0, order.calculateCost(), 0.001);
+    }
+
+    @Test
+    public void testRejectedEstimateDoesNotChangeOrderCost() {
+        CostEstimate estimate = createEstimate();
+
+        order.decideOnEstimate(estimate, false);
+
+        assertEquals(EstimateStatus.REJECTED, estimate.getStatus());
+        assertEquals(660.0, order.calculateCost(), 0.001);
+    }
+}</code></pre>
+  </section>
+
+  <section class="pattern">
+    <h5>Pyłek</h5>
+    <p class="author">Łukasz Bera</p>
+    <h6>Problem</h6>
+    <div class="pattern-problem">
+      <p>
+        W przypadku użycia „Wprowadź wykonaną naprawę” system wyświetla formularz z listą usług
+        z cennika (krok 6), mechanik wybiera rodzaj usługi, wpisuje opis czynności i czas pracy
+        (krok 7), a system przelicza koszt zlecenia na podstawie cennika usług (krok 11). Tak
+        samo w przypadku użycia „Zgłoś dodatkową usterkę” mechanik wybiera do kosztorysu usługi
+        z cennika. Naprawy są zapisywane w każdym zleceniu, więc z czasem w systemie są ich
+        tysiące, a cennik ma kilkadziesiąt usług. Wiele napraw dotyczy tej samej usługi, np.
+        „Wymiana oleju”.
+      </p>
+      <p>
+        Dane usługi (nazwa, stawka, informacja, czy to cena stała) są takie same dla wszystkich
+        napraw tego rodzaju. Naprawy różnią się tylko opisem czynności i czasem pracy. Gdyby
+        każda naprawa miała własną kopię usługi, te same dane byłyby powielone w tysiącach
+        obiektów, a naprawa byłaby wyceniana według swojej kopii, a nie według usługi zapisanej
+        w cenniku.
+      </p>
+    </div>
+    <h6>Rozwiązanie</h6>
+    <div class="pattern-description">
+      <p>
+        Pyłek pozwala współdzielić jeden obiekt przez wiele innych obiektów. Dane wspólne (stan
+        wewnętrzny) są przechowywane raz, w pyłku. Dane inne dla każdego użycia (stan
+        zewnętrzny) zostają w obiekcie, który korzysta z pyłka, i są przekazywane do metod pyłka
+        jako parametry.
+      </p>
+      <ul>
+        <li>
+          <code>ServiceItem</code> - pyłek. Stan wewnętrzny to nazwa, stawka i informacja, czy
+          to cena stała. Pola są stałe (<code>final</code>), więc współdzielenie usługi jest
+          bezpieczne. Metoda <code>calculatePrice(workTime)</code> z diagramu klas dostaje stan
+          zewnętrzny - czas pracy - jako parametr.
+        </li>
+        <li>
+          <code>Repair</code> - kontekst pyłka. Przechowuje stan zewnętrzny (opis czynności i
+          czas pracy) oraz tylko odwołanie do usługi. Metoda <code>calculateCost()</code>
+          przekazuje czas pracy do usługi.
+        </li>
+        <li>
+          <code>PriceList</code> - fabryka pyłków i pula usług. <code>findService()</code>
+          zwraca istniejący, wspólny obiekt usługi, a <code>addService()</code> nie pozwala dodać
+          drugiej usługi o tej samej nazwie (przepływ alternatywny 7 przypadku użycia „Dodaj
+          usługę do cennika”), więc każda usługa jest w systemie jednym obiektem.
+        </li>
+      </ul>
+      <p>
+        Taką strukturę pokazuje już diagram klas: asocjacja „według usługi” między
+        <code>Repair</code> a <code>ServiceItem</code> ma liczności 0..* do 1, czyli wiele
+        napraw wskazuje jedną usługę. Z tych samych obiektów usług korzystają kosztorysy
+        (asocjacja „wycenia”). Fabryka nie tworzy usługi na żądanie mechanika, bo usługi do
+        cennika dodaje manager. Cennik jest jednocześnie Singletonem (wzorzec Singleton): pula
+        współdzielonych obiektów musi być jedna, dlatego fabryka pyłków często jest Singletonem.
+        Klasa <code>Repair</code> jest w kodzie uproszczona do robocizny, bez użytych części.
+      </p>
+    </div>
+    <h6>Diagram klas</h6>
+    <p class="uml pattern-diagram">
+      @startuml
+      skinparam classAttributeIconSize 0
+      title Pylek - uslugi z cennika w naprawach
+
+      class PriceList {
+        -{static} instance: PriceList
+        -services: List&lt;ServiceItem&gt;
+        -PriceList()
+        +{static} getInstance(): PriceList
+        +addService(service: ServiceItem): boolean
+        +findService(name: String): ServiceItem
+      }
+      class ServiceItem {
+        -name: String
+        -rate: double
+        -fixedPrice: boolean
+        +ServiceItem(name: String, rate: double, fixedPrice: boolean)
+        +calculatePrice(workTime: double): double
+        +getName(): String
+      }
+      class Repair {
+        -service: ServiceItem
+        -description: String
+        -workTime: double
+        +Repair(service: ServiceItem, description: String, workTime: double)
+        +calculateCost(): double
+        +getService(): ServiceItem
+      }
+      note right of ServiceItem
+        pylek - stan wewnetrzny
+        (wspolny dla wszystkich napraw)
+      end note
+      note right of Repair
+        kontekst - stan zewnetrzny
+        (opis czynnosci, czas pracy)
+      end note
+      PriceList "1" o--&gt; "0..*" ServiceItem : pula uslug
+      Repair "0..*" --&gt; "1" ServiceItem : wedlug uslugi
+      @enduml
+    </p>
+    <h6>Kod wzorca</h6>
+    <pre class="pattern-code"><code class="lang-java">// Pyłek - usługa z cennika, wspólna dla wszystkich napraw tego rodzaju
+public class ServiceItem {
+    // Stan wewnętrzny - taki sam dla każdej naprawy, dlatego pola są stałe (final)
+    private final String name;
+    private final double rate;
+    private final boolean fixedPrice;
+
+    public ServiceItem(String name, double rate, boolean fixedPrice) {
+        this.name = name;
+        this.rate = rate;
+        this.fixedPrice = fixedPrice;
+    }
+
+    // Stan zewnętrzny (czas pracy konkretnej naprawy) przychodzi jako parametr
+    public double calculatePrice(double workTime) {
+        if (fixedPrice) {
+            return rate;
+        }
+        return rate * workTime;
+    }
+
+    public String getName() { return name; }
+}
+
+import java.util.ArrayList;
+import java.util.List;
+
+// Fabryka pyłków - cennik usług.
+// Cennik jest też Singletonem (wzorzec Singleton), bo w warsztacie obowiązuje jeden cennik.
+public class PriceList {
+    private static PriceList instance;
+
+    // Pula współdzielonych usług
+    private List&lt;ServiceItem&gt; services = new ArrayList&lt;&gt;();
+
+    private PriceList() {
+    }
+
+    public static PriceList getInstance() {
+        if (instance == null) {
+            instance = new PriceList();
+        }
+        return instance;
+    }
+
+    // Manager dodaje usługę ("Dodaj usługę do cennika").
+    // Usługa o tej samej nazwie nie powstaje drugi raz (przepływ alternatywny 7),
+    // więc każda usługa jest w systemie jednym obiektem.
+    public boolean addService(ServiceItem service) {
+        if (findService(service.getName()) != null) {
+            return false;
+        }
+        services.add(service);
+        return true;
+    }
+
+    // Zwraca istniejący, współdzielony obiekt usługi albo null, gdy takiej usługi nie ma
+    public ServiceItem findService(String name) {
+        for (ServiceItem service : services) {
+            if (service.getName().equalsIgnoreCase(name)) {
+                return service;
+            }
+        }
+        return null;
+    }
+}
+
+// Kontekst pyłka - wykonana naprawa.
+// Przechowuje stan zewnętrzny (opis czynności i czas pracy) i tylko odwołanie do usługi z cennika.
+public class Repair {
+    private ServiceItem service;
+    private String description;
+    private double workTime;
+
+    public Repair(ServiceItem service, String description, double workTime) {
+        this.service = service;
+        this.description = description;
+        this.workTime = workTime;
+    }
+
+    // Koszt robocizny: wspólna usługa z cennika i czas pracy tej naprawy
+    public double calculateCost() {
+        return service.calculatePrice(workTime);
+    }
+
+    public ServiceItem getService() { return service; }
+
+    public String getDescription() { return description; }
+}</code></pre>
+    <h6>Kod testowy wzorca</h6>
+    <pre class="pattern-test-code"><code class="lang-java">import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
+
+// Cennik jest wspólny dla wszystkich testów (Singleton), dlatego każdy test używa innych nazw usług
+public class ServiceItemFlyweightTest {
+
+    @Test
+    public void testRepairsShareOneServiceObject() {
+        PriceList priceList = PriceList.getInstance();
+        priceList.addService(new ServiceItem("Wymiana świec zapłonowych", 90.0, true));
+
+        // Dwie naprawy w dwóch zleceniach - mechanik za każdym razem wybiera usługę z cennika
+        Repair repair1 = new Repair(priceList.findService("Wymiana świec zapłonowych"), "Wymiana 4 świec", 0.5);
+        Repair repair2 = new Repair(priceList.findService("wymiana świec zapłonowych"), "Wymiana 6 świec", 1.0);
+
+        assertSame(repair1.getService(), repair2.getService(), "Naprawy powinny wskazywać tę samą usługę");
+        // Stan zewnętrzny każdej naprawy jest osobny
+        assertNotEquals(repair1.getDescription(), repair2.getDescription());
+    }
+
+    @Test
+    public void testWorkTimeIsTakenFromRepair() {
+        PriceList priceList = PriceList.getInstance();
+        priceList.addService(new ServiceItem("Diagnostyka zawieszenia", 120.0, false));
+        ServiceItem diagnostics = priceList.findService("Diagnostyka zawieszenia");
+
+        Repair shortRepair = new Repair(diagnostics, "Sprawdzenie przedniego zawieszenia", 0.5);
+        Repair longRepair = new Repair(diagnostics, "Pełna diagnostyka zawieszenia", 2.0);
+
+        // Ten sam pyłek, inny czas pracy - inny koszt
+        assertEquals(60.0, shortRepair.calculateCost(), 0.001);
+        assertEquals(240.0, longRepair.calculateCost(), 0.001);
+    }
+
+    @Test
+    public void testFixedPriceDoesNotDependOnWorkTime() {
+        PriceList priceList = PriceList.getInstance();
+        priceList.addService(new ServiceItem("Wymiana płynu chłodniczego", 100.0, true));
+        ServiceItem coolant = priceList.findService("Wymiana płynu chłodniczego");
+
+        assertEquals(100.0, new Repair(coolant, "Wymiana płynu", 0.5).calculateCost(), 0.001);
+        assertEquals(100.0, new Repair(coolant, "Wymiana płynu i odpowietrzenie", 1.5).calculateCost(), 0.001);
+    }
+
+    @Test
+    public void testServiceWithSameNameIsNotCreatedTwice() {
+        PriceList priceList = PriceList.getInstance();
+        ServiceItem alignment = new ServiceItem("Ustawienie zbieżności", 100.0, true);
+        assertTrue(priceList.addService(alignment));
+
+        assertFalse(priceList.addService(new ServiceItem("Ustawienie zbieżności", 130.0, true)));
+        // Cennik dalej wydaje pierwszy obiekt usługi
+        assertSame(alignment, priceList.findService("Ustawienie zbieżności"));
+    }
+}</code></pre>
+  </section>
+
+  <section class="pattern">
+    <h5>Adapter</h5>
+    <p class="author">Kacper Bednarz</p>
+    <h6>Problem</h6>
+    <div class="pattern-problem">
+      <p>
+        W przypadku użycia „Zamów części u dostawcy” magazynier potwierdza zamówienie, system
+        zapisuje je ze statusem „wysłane” (krok 8) i wysyła do dostawcy (krok 9). Jeżeli
+        wysłanie się nie powiedzie, zamówienie jest zapisywane do ponownej wysyłki (przepływ
+        alternatywny 9, status <code>TO_RESEND</code>). Dostawca to zewnętrzna firma (słownik
+        pojęć), więc zamówienie trafia do jej własnego systemu zamówień, którego nie możemy
+        zmienić.
+      </p>
+      <p>
+        Systemy dostawców mają różne interfejsy. Hurtownia przyjmuje zamówienie jako jeden
+        tekst „numer katalogowy;ilość” i zwraca numer zamówienia albo -1, a producent przyjmuje
+        numer części i ilość jako tekst i odpowiada słowem „PRZYJETE” albo „ODRZUCONE”. Metoda
+        <code>SupplierOrder.send()</code> z diagramu klas ma tylko zwrócić, czy wysłanie się
+        udało. Gdyby znała szczegóły każdego systemu, potrzebowałaby osobnego kodu dla każdego
+        dostawcy, a każdy nowy dostawca wymagałby jej zmiany.
+      </p>
+    </div>
+    <h6>Rozwiązanie</h6>
+    <div class="pattern-description">
+      <p>
+        Adapter pozwala współpracować klasom o niezgodnych interfejsach. Opakowuje obiekt z
+        jednym interfejsem i udostępnia interfejs, którego oczekuje system.
+      </p>
+      <ul>
+        <li>
+          <code>SupplierSystem</code> - interfejs docelowy z metodą
+          <code>sendOrder(catalogNumber, quantity)</code>, która zwraca <code>true</code>, gdy
+          dostawca przyjął zamówienie.
+        </li>
+        <li>
+          <code>WholesalerApi</code> i <code>ManufacturerApi</code> - klasy adaptowane, czyli
+          systemy zamówień dostawców. W kodzie są symulacją: pole <code>online</code> pozwala
+          sprawdzić sytuację, w której system dostawcy nie przyjmuje zamówień.
+        </li>
+        <li>
+          <code>WholesalerAdapter</code> i <code>ManufacturerAdapter</code> - adaptery.
+          Implementują <code>SupplierSystem</code>, tłumaczą wywołanie <code>sendOrder()</code>
+          na format dostawcy, a jego odpowiedź na <code>true</code> albo <code>false</code>.
+        </li>
+        <li>
+          <code>Supplier</code> - dostawca z diagramu klas z nowym polem <code>system</code>,
+          czyli systemem zamówień tego dostawcy.
+        </li>
+        <li>
+          <code>SupplierOrder</code> - klient adaptera. Metoda <code>send()</code> korzysta tylko
+          z interfejsu <code>SupplierSystem</code> i ustawia status <code>SENT</code> albo
+          <code>TO_RESEND</code>. Ponowne wywołanie <code>send()</code> to ponowna wysyłka
+          zamówienia.
+        </li>
+      </ul>
+      <p>
+        Adapter przechowuje obiekt systemu dostawcy w polu (adapter obiektowy), tak jak w
+        przykładzie z materiałów. Dodanie dostawcy z innym systemem wymaga tylko nowego
+        adaptera, a klasa <code>SupplierOrder</code> się nie zmienia. Klasy
+        <code>Supplier</code>, <code>SupplierOrder</code> i <code>SparePart</code> są w kodzie
+        uproszczone do pól potrzebnych przy wysyłaniu zamówienia.
+      </p>
+    </div>
+    <h6>Diagram klas</h6>
+    <p class="uml pattern-diagram">
+      @startuml
+      skinparam classAttributeIconSize 0
+      title Adapter - wysylanie zamowien do systemow dostawcow
+
+      interface SupplierSystem {
+        +sendOrder(catalogNumber: String, quantity: int): boolean
+      }
+      class WholesalerAdapter {
+        -wholesalerApi: WholesalerApi
+        +WholesalerAdapter(wholesalerApi: WholesalerApi)
+        +sendOrder(catalogNumber: String, quantity: int): boolean
+      }
+      class ManufacturerAdapter {
+        -manufacturerApi: ManufacturerApi
+        +ManufacturerAdapter(manufacturerApi: ManufacturerApi)
+        +sendOrder(catalogNumber: String, quantity: int): boolean
+      }
+      class WholesalerApi {
+        -online: boolean
+        -lastOrderNumber: int
+        -lastOrderLine: String
+        +WholesalerApi(online: boolean)
+        +placeOrder(orderLine: String): int
+        +setOnline(online: boolean): void
+      }
+      class ManufacturerApi {
+        -online: boolean
+        -lastOrder: String
+        +ManufacturerApi(online: boolean)
+        +submitOrder(partNumber: String, pieces: String): String
+      }
+      class Supplier {
+        -name: String
+        -system: SupplierSystem
+        +Supplier(name: String, system: SupplierSystem)
+        +getSystem(): SupplierSystem
+      }
+      class SupplierOrder {
+        -supplier: Supplier
+        -part: SparePart
+        -quantity: int
+        -status: SupplierOrderStatus
+        +SupplierOrder(supplier: Supplier, part: SparePart, quantity: int)
+        +send(): boolean
+      }
+      class SparePart {
+        -catalogNumber: String
+        -name: String
+        +SparePart(catalogNumber: String, name: String)
+      }
+      enum SupplierOrderStatus {
+        SENT
+        TO_RESEND
+        PARTIALLY_COMPLETED
+        COMPLETED
+      }
+      SupplierSystem &lt;|.. WholesalerAdapter
+      SupplierSystem &lt;|.. ManufacturerAdapter
+      WholesalerAdapter "1" --&gt; "1" WholesalerApi : adaptuje
+      ManufacturerAdapter "1" --&gt; "1" ManufacturerApi : adaptuje
+      Supplier "1" --&gt; "1" SupplierSystem : zamawia przez
+      SupplierOrder "0..*" --&gt; "1" Supplier : skladane u
+      SupplierOrder "0..*" --&gt; "1" SparePart : dotyczy
+      SupplierOrder --&gt; "1" SupplierOrderStatus : ma
+      @enduml
+    </p>
+    <h6>Kod wzorca</h6>
+    <pre class="pattern-code"><code class="lang-java">// Interfejs docelowy - tak system warsztatu wysyła zamówienie do dostawcy
+public interface SupplierSystem {
+
+    // Zwraca true, gdy dostawca przyjął zamówienie
+    boolean sendOrder(String catalogNumber, int quantity);
+}
+
+// Zewnętrzny system zamówień hurtowni (klasa adaptowana) - nie możemy go zmienić.
+// Przyjmuje zamówienie jako jeden tekst "numer katalogowy;ilość"
+// i zwraca numer zamówienia w hurtowni albo -1, gdy zamówienia nie przyjęto.
+public class WholesalerApi {
+    // Symulacja dostępności systemu hurtowni
+    private boolean online;
+    private int lastOrderNumber = 1000;
+    private String lastOrderLine;
+
+    public WholesalerApi(boolean online) {
+        this.online = online;
+    }
+
+    public int placeOrder(String orderLine) {
+        if (!online) {
+            return -1;
+        }
+        lastOrderLine = orderLine;
+        lastOrderNumber++;
+        return lastOrderNumber;
+    }
+
+    public void setOnline(boolean online) {
+        this.online = online;
+    }
+
+    public String getLastOrderLine() { return lastOrderLine; }
+}
+
+// Zewnętrzny system zamówień producenta części (klasa adaptowana) - nie możemy go zmienić.
+// Przyjmuje numer części i ilość jako tekst i odpowiada słowem "PRZYJETE" albo "ODRZUCONE".
+public class ManufacturerApi {
+    // Symulacja dostępności systemu producenta
+    private boolean online;
+    private String lastOrder;
+
+    public ManufacturerApi(boolean online) {
+        this.online = online;
+    }
+
+    public String submitOrder(String partNumber, String pieces) {
+        if (!online) {
+            return "ODRZUCONE";
+        }
+        lastOrder = partNumber + " x " + pieces;
+        return "PRZYJETE";
+    }
+
+    public String getLastOrder() { return lastOrder; }
+}
+
+// Adapter hurtowni - skleja numer i ilość w jeden tekst, a numer zamówienia zamienia na true/false
+public class WholesalerAdapter implements SupplierSystem {
+    private WholesalerApi wholesalerApi;
+
+    public WholesalerAdapter(WholesalerApi wholesalerApi) {
+        this.wholesalerApi = wholesalerApi;
+    }
+
+    @Override
+    public boolean sendOrder(String catalogNumber, int quantity) {
+        String orderLine = catalogNumber + ";" + quantity;
+        int orderNumber = wholesalerApi.placeOrder(orderLine);
+        // Hurtownia zwraca -1, gdy nie przyjęła zamówienia
+        return orderNumber != -1;
+    }
+}
+
+// Adapter producenta - zamienia ilość na tekst, a odpowiedź tekstową na true/false
+public class ManufacturerAdapter implements SupplierSystem {
+    private ManufacturerApi manufacturerApi;
+
+    public ManufacturerAdapter(ManufacturerApi manufacturerApi) {
+        this.manufacturerApi = manufacturerApi;
+    }
+
+    @Override
+    public boolean sendOrder(String catalogNumber, int quantity) {
+        String answer = manufacturerApi.submitOrder(catalogNumber, String.valueOf(quantity));
+        return answer.equals("PRZYJETE");
+    }
+}
+
+// Dostawca części (uproszczony) - ma przypisany swój system zamówień
+public class Supplier {
+    private String name;
+    private SupplierSystem system;
+
+    public Supplier(String name, SupplierSystem system) {
+        this.name = name;
+        this.system = system;
+    }
+
+    public SupplierSystem getSystem() { return system; }
+}
+
+// Zamówienie u dostawcy - korzysta tylko z interfejsu docelowego
+public class SupplierOrder {
+    private Supplier supplier;
+    private SparePart part;
+    private int quantity;
+    private SupplierOrderStatus status;
+
+    // Krok 8 przypadku użycia "Zamów części u dostawcy": zamówienie zapisane ze statusem "wysłane"
+    public SupplierOrder(Supplier supplier, SparePart part, int quantity) {
+        this.supplier = supplier;
+        this.part = part;
+        this.quantity = quantity;
+        this.status = SupplierOrderStatus.SENT;
+    }
+
+    // Krok 9: wysłanie zamówienia do dostawcy - zamówienie nie wie, jaki system ma dostawca
+    public boolean send() {
+        boolean sent = supplier.getSystem().sendOrder(part.getCatalogNumber(), quantity);
+        if (sent) {
+            status = SupplierOrderStatus.SENT;
+        } else {
+            // Przepływ alternatywny 9: wysłanie nie powiodło się - zamówienie do ponownej wysyłki
+            status = SupplierOrderStatus.TO_RESEND;
+        }
+        return sent;
+    }
+
+    public SupplierOrderStatus getStatus() { return status; }
+}
+
+// Część zamienna z katalogu magazynu (uproszczona)
+public class SparePart {
+    private String catalogNumber;
+    private String name;
+
+    public SparePart(String catalogNumber, String name) {
+        this.catalogNumber = catalogNumber;
+        this.name = name;
+    }
+
+    public String getCatalogNumber() { return catalogNumber; }
+}
+
+public enum SupplierOrderStatus {
+    SENT,
+    TO_RESEND,
+    PARTIALLY_COMPLETED,
+    COMPLETED
+}</code></pre>
+    <h6>Kod testowy wzorca</h6>
+    <pre class="pattern-test-code"><code class="lang-java">import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+public class SupplierAdapterTest {
+    private SparePart brakePads;
+
+    @BeforeEach
+    public void setUp() {
+        brakePads = new SparePart("KL-10", "Klocki hamulcowe");
+    }
+
+    @Test
+    public void testOrderIsSentToWholesaler() {
+        WholesalerApi wholesalerApi = new WholesalerApi(true);
+        Supplier wholesaler = new Supplier("Hurtownia części", new WholesalerAdapter(wholesalerApi));
+        SupplierOrder order = new SupplierOrder(wholesaler, brakePads, 20);
+
+        assertTrue(order.send());
+        assertEquals(SupplierOrderStatus.SENT, order.getStatus());
+        // Adapter zamienił numer katalogowy i ilość na format hurtowni
+        assertEquals("KL-10;20", wholesalerApi.getLastOrderLine());
+    }
+
+    @Test
+    public void testOrderIsSentToManufacturer() {
+        ManufacturerApi manufacturerApi = new ManufacturerApi(true);
+        Supplier manufacturer = new Supplier("Producent klocków", new ManufacturerAdapter(manufacturerApi));
+        SupplierOrder order = new SupplierOrder(manufacturer, brakePads, 50);
+
+        assertTrue(order.send());
+        assertEquals(SupplierOrderStatus.SENT, order.getStatus());
+        // Adapter zamienił ilość na tekst w formacie producenta
+        assertEquals("KL-10 x 50", manufacturerApi.getLastOrder());
+    }
+
+    @Test
+    public void testRejectedOrderIsMarkedToResend() {
+        Supplier manufacturer = new Supplier("Producent klocków", new ManufacturerAdapter(new ManufacturerApi(false)));
+        SupplierOrder order = new SupplierOrder(manufacturer, brakePads, 50);
+
+        assertFalse(order.send());
+        assertEquals(SupplierOrderStatus.TO_RESEND, order.getStatus());
+    }
+
+    @Test
+    public void testOrderCanBeResent() {
+        WholesalerApi wholesalerApi = new WholesalerApi(false);
+        Supplier wholesaler = new Supplier("Hurtownia części", new WholesalerAdapter(wholesalerApi));
+        SupplierOrder order = new SupplierOrder(wholesaler, brakePads, 20);
+
+        // System hurtowni nie działa - przepływ alternatywny 9
+        assertFalse(order.send());
+        assertEquals(SupplierOrderStatus.TO_RESEND, order.getStatus());
+
+        // System hurtowni znów działa - ponowna wysyłka się udaje
+        wholesalerApi.setOnline(true);
+        assertTrue(order.send());
+        assertEquals(SupplierOrderStatus.SENT, order.getStatus());
+    }
+}</code></pre>
+  </section>
+
+  <section class="pattern">
+    <h5>Fasada</h5>
+    <p class="author">Dawid Woźniak</p>
+    <h6>Problem</h6>
+    <div class="pattern-problem">
+      <p>
+        W przypadku użycia „Utwórz zlecenie naprawy na podstawie rezerwacji” manager jedną
+        decyzją - zapisaniem zlecenia (krok 9) - uruchamia operacje na klasach z kilku obszarów
+        systemu: na rezerwacji (<code>Appointment</code>) i pojeździe (<code>Vehicle</code>) z
+        obszaru klienta oraz na mechaniku (<code>Mechanic</code>), zleceniu
+        (<code>RepairOrder</code>) i rejestrze zleceń (<code>RepairOrderService</code>) z obszaru
+        mechanika. Kroki muszą być wykonane w odpowiedniej kolejności: rezerwacja musi być
+        potwierdzona (przepływ alternatywny 5), mechanik musi być obecny w dniu wizyty
+        (dołączony przypadek użycia „Przydziel zlecenie mechanikowi”), a przebieg nie może być
+        mniejszy niż ostatnio zapisany (przepływ alternatywny 10). Dopiero wtedy powstaje
+        zlecenie ze statusem „przyjęte” (krok 11), a rezerwacja zostaje oznaczona jako
+        zrealizowana (krok 12).
+      </p>
+      <p>
+        Gdy któryś warunek nie jest spełniony, system wraca do formularza i nic nie może zostać
+        zapisane, np. zrealizowana rezerwacja bez zlecenia. Gdyby formularz managera wywoływał
+        te operacje bezpośrednio, musiałby znać pięć klas z dwóch obszarów systemu i sam pilnować
+        kolejności kroków.
+      </p>
+    </div>
+    <h6>Rozwiązanie</h6>
+    <div class="pattern-description">
+      <p>
+        Fasada udostępnia jeden prosty interfejs do zbioru klas podsystemu i ukrywa, jak te
+        klasy ze sobą współpracują.
+      </p>
+      <ul>
+        <li>
+          <code>VehicleIntakeFacade</code> - fasada przyjęcia pojazdu do warsztatu. Jej metoda
+          <code>createOrder(appointment, mileage, mechanic)</code> wykonuje kroki 9-12: najpierw
+          sprawdza wszystkie warunki, a dopiero potem aktualizuje przebieg, tworzy zlecenie,
+          zapisuje je w rejestrze zleceń i oznacza rezerwację jako zrealizowaną.
+        </li>
+        <li>
+          <code>Appointment</code>, <code>Vehicle</code>, <code>Mechanic</code>,
+          <code>RepairOrder</code> i <code>RepairOrderService</code> - klasy podsystemu z
+          diagramu klas. Fasada korzysta z ich metod (<code>isAvailable()</code>,
+          <code>updateMileage()</code>, <code>addOrder()</code>, <code>markCompleted()</code>) i
+          niczego w nich nie zmienia.
+        </li>
+      </ul>
+      <p>
+        Fasada nie zabrania korzystania z klas podsystemu bezpośrednio, np. rezerwację nadal
+        potwierdza się metodą <code>confirm()</code>. Jest tylko jednym punktem wejścia dla
+        całego procesu przyjęcia pojazdu, tak jak w przykładzie z materiałów fasada rezerwuje
+        całą podróż. Wzorzec nie dotyczy kontroli dostępu: fasada nie sprawdza, kto jest
+        zalogowany, tylko porządkuje kroki procesu biznesowego. Klasy podsystemu są w kodzie
+        uproszczone do pól i metod potrzebnych przy przyjęciu pojazdu.
+      </p>
+    </div>
+    <h6>Diagram klas</h6>
+    <p class="uml pattern-diagram">
+      @startuml
+      skinparam classAttributeIconSize 0
+      title Fasada - przyjecie pojazdu do warsztatu
+
+      class VehicleIntakeFacade {
+        -orderService: RepairOrderService
+        +VehicleIntakeFacade(orderService: RepairOrderService)
+        +createOrder(appointment: Appointment, mileage: int, mechanic: Mechanic): RepairOrder
+      }
+      class Appointment {
+        -dateTime: LocalDateTime
+        -vehicle: Vehicle
+        -status: AppointmentStatus
+        +Appointment(vehicle: Vehicle, dateTime: LocalDateTime)
+        +confirm(): void
+        +markCompleted(): void
+      }
+      class Vehicle {
+        -vin: String
+        -make: String
+        -model: String
+        -mileage: int
+        +Vehicle(vin: String, make: String, model: String)
+        +updateMileage(mileage: int): void
+      }
+      class Mechanic {
+        -absences: List&lt;LocalDate&gt;
+        +addAbsence(date: LocalDate): void
+        +isAvailable(date: LocalDate): boolean
+      }
+      class RepairOrder {
+        -acceptanceDate: LocalDate
+        -mileage: int
+        -status: RepairOrderStatus
+        -appointment: Appointment
+        -mechanic: Mechanic
+        +RepairOrder(appointment: Appointment, mileage: int, mechanic: Mechanic)
+      }
+      interface RepairOrderService {
+        +addOrder(order: RepairOrder): void
+        +findOrdersByMechanic(mechanic: Mechanic): List&lt;RepairOrder&gt;
+      }
+      class RepairOrderServiceImpl {
+        -orders: List&lt;RepairOrder&gt;
+        +addOrder(order: RepairOrder): void
+        +findOrdersByMechanic(mechanic: Mechanic): List&lt;RepairOrder&gt;
+      }
+      enum AppointmentStatus {
+        PENDING_CONFIRMATION
+        CONFIRMED
+        COMPLETED
+      }
+      enum RepairOrderStatus {
+        ACCEPTED
+        IN_PROGRESS
+        WAITING_FOR_PARTS
+        WAITING_FOR_ESTIMATE_APPROVAL
+        COMPLETED
+        SETTLED
+      }
+      VehicleIntakeFacade "1" --&gt; "1" RepairOrderService : zapisuje zlecenia w
+      VehicleIntakeFacade ..&gt; Appointment : sprawdza i zamyka
+      VehicleIntakeFacade ..&gt; Mechanic : sprawdza dostepnosc
+      VehicleIntakeFacade ..&gt; Vehicle : aktualizuje przebieg
+      VehicleIntakeFacade ..&gt; RepairOrder : &lt;&lt; create &gt;&gt;
+      RepairOrderService &lt;|.. RepairOrderServiceImpl
+      RepairOrderServiceImpl "1" --&gt; "0..*" RepairOrder : przechowuje
+      Appointment "0..*" --&gt; "1" Vehicle : dotyczy
+      Appointment --&gt; "1" AppointmentStatus : ma
+      RepairOrder "0..1" --&gt; "1" Appointment : powstaje z
+      RepairOrder "0..*" --&gt; "1" Mechanic : przydzielone
+      RepairOrder --&gt; "1" RepairOrderStatus : ma
+      @enduml
+    </p>
+    <h6>Kod wzorca</h6>
+    <pre class="pattern-code"><code class="lang-java">// Fasada przyjęcia pojazdu do warsztatu
+// (przypadek użycia "Utwórz zlecenie naprawy na podstawie rezerwacji")
+public class VehicleIntakeFacade {
+    private RepairOrderService orderService;
+
+    public VehicleIntakeFacade(RepairOrderService orderService) {
+        this.orderService = orderService;
+    }
+
+    // Kroki 9-12: jedno wywołanie zamiast kilku operacji na rezerwacji, pojeździe,
+    // mechaniku i rejestrze zleceń. Najpierw sprawdzenia, potem zmiany.
+    public RepairOrder createOrder(Appointment appointment, int mileage, Mechanic mechanic) {
+        // Przepływ alternatywny 5: zlecenie powstaje tylko z potwierdzonej rezerwacji
+        if (appointment.getStatus() != AppointmentStatus.CONFIRMED) {
+            throw new IllegalStateException("Rezerwacja nie została potwierdzona");
+        }
+        // Krok 8 (przypadek użycia "Przydziel zlecenie mechanikowi"): mechanik musi być obecny w dniu wizyty
+        if (!mechanic.isAvailable(appointment.getDateTime().toLocalDate())) {
+            throw new IllegalStateException("Mechanik jest nieobecny w dniu realizacji zlecenia");
+        }
+        // Krok 10: przebieg nie może być mniejszy niż ostatnio zapisany (przepływ alternatywny 10)
+        appointment.getVehicle().updateMileage(mileage);
+
+        // Krok 11: zlecenie ze statusem "przyjęte" trafia do rejestru zleceń
+        RepairOrder order = new RepairOrder(appointment, mileage, mechanic);
+        orderService.addOrder(order);
+
+        // Krok 12: rezerwacja zostaje oznaczona jako zrealizowana
+        appointment.markCompleted();
+        return order;
+    }
+}
+
+import java.time.LocalDateTime;
+
+// Rezerwacja wizyty (uproszczona)
+public class Appointment {
+    private LocalDateTime dateTime;
+    private Vehicle vehicle;
+    private AppointmentStatus status;
+
+    public Appointment(Vehicle vehicle, LocalDateTime dateTime) {
+        this.vehicle = vehicle;
+        this.dateTime = dateTime;
+        this.status = AppointmentStatus.PENDING_CONFIRMATION;
+    }
+
+    public void confirm() {
+        status = AppointmentStatus.CONFIRMED;
+    }
+
+    public void markCompleted() {
+        status = AppointmentStatus.COMPLETED;
+    }
+
+    public LocalDateTime getDateTime() { return dateTime; }
+
+    public Vehicle getVehicle() { return vehicle; }
+
+    public AppointmentStatus getStatus() { return status; }
+}
+
+// Pojazd klienta (uproszczony)
+public class Vehicle {
+    private String vin;
+    private String make;
+    private String model;
+    private int mileage;
+
+    public Vehicle(String vin, String make, String model) {
+        this.vin = vin;
+        this.make = make;
+        this.model = model;
+    }
+
+    // Nie pozwala wpisać przebiegu mniejszego niż ostatnio zapisany
+    public void updateMileage(int mileage) {
+        if (mileage &lt; this.mileage) {
+            throw new IllegalArgumentException("Przebieg jest mniejszy niż ostatnio zapisany");
+        }
+        this.mileage = mileage;
+    }
+
+    public int getMileage() { return mileage; }
+}
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+// Mechanik (uproszczony - tylko dni nieobecności)
+public class Mechanic {
+    private List&lt;LocalDate&gt; absences = new ArrayList&lt;&gt;();
+
+    public void addAbsence(LocalDate date) {
+        absences.add(date);
+    }
+
+    public boolean isAvailable(LocalDate date) {
+        return !absences.contains(date);
+    }
+}
+
+import java.time.LocalDate;
+
+// Zlecenie naprawy (uproszczone)
+public class RepairOrder {
+    private LocalDate acceptanceDate;
+    private int mileage;
+    private RepairOrderStatus status;
+    private Appointment appointment;
+    private Mechanic mechanic;
+
+    public RepairOrder(Appointment appointment, int mileage, Mechanic mechanic) {
+        this.appointment = appointment;
+        this.mileage = mileage;
+        this.mechanic = mechanic;
+        this.acceptanceDate = LocalDate.now();
+        this.status = RepairOrderStatus.ACCEPTED;
+    }
+
+    public RepairOrderStatus getStatus() { return status; }
+
+    public Mechanic getMechanic() { return mechanic; }
+}
+
+import java.util.List;
+
+// Rejestr zleceń naprawy (z diagramu klas tylko potrzebne metody)
+public interface RepairOrderService {
+
+    void addOrder(RepairOrder order);
+
+    List&lt;RepairOrder&gt; findOrdersByMechanic(Mechanic mechanic);
+}
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class RepairOrderServiceImpl implements RepairOrderService {
+    private List&lt;RepairOrder&gt; orders = new ArrayList&lt;&gt;();
+
+    @Override
+    public void addOrder(RepairOrder order) {
+        orders.add(order);
+    }
+
+    // Lista "Moje zlecenia" mechanika
+    @Override
+    public List&lt;RepairOrder&gt; findOrdersByMechanic(Mechanic mechanic) {
+        List&lt;RepairOrder&gt; result = new ArrayList&lt;&gt;();
+        for (RepairOrder order : orders) {
+            if (order.getMechanic() == mechanic) {
+                result.add(order);
+            }
+        }
+        return result;
+    }
+}
+
+public enum AppointmentStatus {
+    PENDING_CONFIRMATION,
+    CONFIRMED,
+    COMPLETED
+}
+
+public enum RepairOrderStatus {
+    ACCEPTED,
+    IN_PROGRESS,
+    WAITING_FOR_PARTS,
+    WAITING_FOR_ESTIMATE_APPROVAL,
+    COMPLETED,
+    SETTLED
+}</code></pre>
+    <h6>Kod testowy wzorca</h6>
+    <pre class="pattern-test-code"><code class="lang-java">import static org.junit.jupiter.api.Assertions.*;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+public class VehicleIntakeFacadeTest {
+    private RepairOrderService orderService;
+    private VehicleIntakeFacade facade;
+    private Vehicle car;
+    private Appointment appointment;
+    private Mechanic mechanic;
+
+    @BeforeEach
+    public void setUp() {
+        orderService = new RepairOrderServiceImpl();
+        facade = new VehicleIntakeFacade(orderService);
+
+        car = new Vehicle("WVWZZZ1JZXW000001", "Volkswagen", "Golf");
+        car.updateMileage(150000);
+
+        appointment = new Appointment(car, LocalDateTime.of(2026, 12, 15, 9, 0));
+        appointment.confirm();
+
+        mechanic = new Mechanic();
+    }
+
+    @Test
+    public void testCreateOrderFromAppointment() {
+        RepairOrder order = facade.createOrder(appointment, 152300, mechanic);
+
+        assertEquals(RepairOrderStatus.ACCEPTED, order.getStatus());
+        assertSame(mechanic, order.getMechanic());
+        assertEquals(152300, car.getMileage());
+        assertEquals(AppointmentStatus.COMPLETED, appointment.getStatus());
+        // Zlecenie jest widoczne na liście zleceń mechanika
+        assertTrue(orderService.findOrdersByMechanic(mechanic).contains(order));
+    }
+
+    @Test
+    public void testUnconfirmedAppointmentIsRejected() {
+        Appointment notConfirmed = new Appointment(car, LocalDateTime.of(2026, 12, 15, 11, 0));
+
+        assertThrows(IllegalStateException.class, () -&gt; facade.createOrder(notConfirmed, 152300, mechanic));
+        assertTrue(orderService.findOrdersByMechanic(mechanic).isEmpty());
+
+        // Przepływ alternatywny 5: manager potwierdza rezerwację, potem zlecenie powstaje
+        notConfirmed.confirm();
+        assertNotNull(facade.createOrder(notConfirmed, 152300, mechanic));
+    }
+
+    @Test
+    public void testLowerMileageIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -&gt; facade.createOrder(appointment, 140000, mechanic));
+
+        // Nic nie zostało zapisane
+        assertEquals(150000, car.getMileage());
+        assertEquals(AppointmentStatus.CONFIRMED, appointment.getStatus());
+        assertTrue(orderService.findOrdersByMechanic(mechanic).isEmpty());
+    }
+
+    @Test
+    public void testAbsentMechanicIsRejected() {
+        mechanic.addAbsence(LocalDate.of(2026, 12, 15));
+
+        assertThrows(IllegalStateException.class, () -&gt; facade.createOrder(appointment, 152300, mechanic));
+
+        // Nic nie zostało zapisane
+        assertEquals(150000, car.getMileage());
+        assertEquals(AppointmentStatus.CONFIRMED, appointment.getStatus());
+        assertTrue(orderService.findOrdersByMechanic(mechanic).isEmpty());
+    }
+}</code></pre>
+  </section>
 </article>
 </body>
 </html>

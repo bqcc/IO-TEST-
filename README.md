@@ -49,3 +49,12 @@ Odpowiedzialność za klasy:
 | Mechanik | Łukasz Bera | Budowniczy | [wzorce-mechanik.html](https://bqcc.github.io/IO-TEST-/wzorce/wzorce-mechanik.html) |
 | Magazynier | Kacper Bednarz | Metoda fabrykująca | [wzorce-magazynier.html](https://bqcc.github.io/IO-TEST-/wzorce/wzorce-magazynier.html) |
 | Manager warsztatu | Dawid Woźniak | Singleton | [wzorce-manager.html](https://bqcc.github.io/IO-TEST-/wzorce/wzorce-manager.html) |
+
+### Strukturalne wzorce projektowe
+
+| Aktor | Autor | Wzorzec | Plik | Objaśnienie |
+|---|---|---|---|---|
+| Klient | Jakub Banasiewicz | Kompozyt | [wzorce-klient.html](https://bqcc.github.io/IO-TEST-/wzorce/wzorce-klient.html) | [kompozyt-banasiewicz.md](wzorce/kompozyt-banasiewicz.md) |
+| Mechanik | Łukasz Bera | Pyłek | [wzorce-mechanik.html](https://bqcc.github.io/IO-TEST-/wzorce/wzorce-mechanik.html) | [pylek-bera.md](wzorce/pylek-bera.md) |
+| Magazynier | Kacper Bednarz | Adapter | [wzorce-magazynier.html](https://bqcc.github.io/IO-TEST-/wzorce/wzorce-magazynier.html) | [adapter-bednarz.md](wzorce/adapter-bednarz.md) |
+| Manager warsztatu | Dawid Woźniak | Fasada | [wzorce-manager.html](https://bqcc.github.io/IO-TEST-/wzorce/wzorce-manager.html) | [fasada-wozniak.md](wzorce/fasada-wozniak.md) |

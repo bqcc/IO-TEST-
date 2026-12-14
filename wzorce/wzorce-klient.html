@@ -360,6 +360,425 @@ public class CostEstimatePrototypeTest {
     }
 }</code></pre>
   </section>
+
+  <section class="pattern">
+    <h5>Kompozyt</h5>
+    <p class="author">Jakub Banasiewicz</p>
+    <h6>Problem</h6>
+    <div class="pattern-problem">
+      <p>
+        Klient śledzi bieżący koszt zlecenia naprawy (przypadek użycia „Śledź status zlecenia
+        naprawy”, krok 4) i akceptuje kosztorysy dodatkowych prac, aby mieć kontrolę nad
+        końcowym kosztem naprawy. Po akceptacji kosztorysu system dodaje prace z kosztorysu do
+        zlecenia i przelicza koszt zlecenia (przypadek użycia „Zaakceptuj kosztorys dodatkowych
+        prac”, kroki 7-8). Odrzucony kosztorys nie zmienia kosztu zlecenia (przepływ
+        alternatywny 3).
+      </p>
+      <p>
+        Koszt zlecenia ma budowę drzewa. Zlecenie składa się z wykonanych napraw i
+        zaakceptowanych kosztorysów. Naprawa to robocizna według cennika i użyte części,
+        kosztorys to usługi z cennika i wyceniane części, a pozycja części
+        (<code>PartItem</code>) to cena części razy ilość. Każdy z tych elementów liczy koszt
+        inaczej. Gdyby zlecenie liczyło wszystko samo, musiałoby znać budowę napraw, kosztorysów
+        i pozycji części, osobno sumować naprawy i osobno kosztorysy, a każdy nowy rodzaj
+        elementu kosztu wymagałby zmiany kodu zlecenia.
+      </p>
+    </div>
+    <h6>Rozwiązanie</h6>
+    <div class="pattern-description">
+      <p>
+        Kompozyt pozwala składać obiekty w strukturę drzewa i traktować pojedynczy element oraz
+        całą grupę elementów w ten sam sposób.
+      </p>
+      <ul>
+        <li>
+          <code>CostElement</code> - komponent, wspólny interfejs z metodą
+          <code>calculateCost()</code>. Metodę o tej nazwie mają już w diagramie klas
+          <code>RepairOrder</code>, <code>Repair</code> i <code>PartItem</code>.
+        </li>
+        <li>
+          <code>PartItem</code> - liść. Nie ma elementów podrzędnych i sam liczy swój koszt:
+          cena części razy ilość.
+        </li>
+        <li>
+          <code>Repair</code> i <code>CostEstimate</code> - kompozyty. Do robocizny według
+          cennika dodają koszt swoich pozycji części, pytając każdą pozycję o
+          <code>calculateCost()</code>.
+        </li>
+        <li>
+          <code>RepairOrder</code> - kompozyt najwyższego poziomu. Przechowuje listę
+          <code>costElements</code> typu <code>CostElement</code>. Metoda
+          <code>addRepair()</code> dodaje naprawę, a <code>decideOnEstimate()</code> zapisuje
+          decyzję klienta i przy akceptacji dodaje kosztorys do zlecenia (kroki 7-8).
+          <code>calculateCost()</code> sumuje koszty elementów i nie sprawdza, czy element jest
+          naprawą, czy kosztorysem.
+        </li>
+      </ul>
+      <p>
+        Jedno wywołanie <code>calculateCost()</code> na zleceniu przechodzi przez całe drzewo:
+        zlecenie pyta naprawy i kosztorysy, a one pytają swoje pozycje części. Dodanie nowego
+        rodzaju elementu kosztu wymaga tylko nowej klasy implementującej
+        <code>CostElement</code>. Metoda <code>calculateCost()</code> kosztorysu odpowiada metodzie
+        <code>calculateTotal()</code> z diagramu klas, a robocizna w kosztorysie jest liczona na
+        szacowany czas usługi z cennika. W kodzie <code>decideOnEstimate()</code> przyjmuje
+        obiekt kosztorysu zamiast jego numeru, a klasy <code>RepairOrder</code>,
+        <code>ServiceItem</code> i <code>SparePart</code> są uproszczone do pól potrzebnych przy
+        liczeniu kosztu.
+      </p>
+    </div>
+    <h6>Diagram klas</h6>
+    <p class="uml pattern-diagram">
+      @startuml
+      skinparam classAttributeIconSize 0
+      title Kompozyt - koszt zlecenia naprawy
+
+      interface CostElement {
+        +calculateCost(): double
+      }
+      class RepairOrder {
+        -costElements: List&lt;CostElement&gt;
+        +addRepair(repair: Repair): void
+        +decideOnEstimate(estimate: CostEstimate, accepted: boolean): void
+        +calculateCost(): double
+      }
+      class Repair {
+        -service: ServiceItem
+        -description: String
+        -workTime: double
+        -usedParts: List&lt;PartItem&gt;
+        +Repair(service: ServiceItem, description: String, workTime: double)
+        +addUsedPart(part: SparePart, quantity: int): void
+        +calculateCost(): double
+      }
+      class CostEstimate {
+        -faultDescription: String
+        -services: List&lt;ServiceItem&gt;
+        -parts: List&lt;PartItem&gt;
+        -status: EstimateStatus
+        +CostEstimate(faultDescription: String)
+        +addService(service: ServiceItem): void
+        +addPart(part: SparePart, quantity: int): void
+        +calculateLaborCost(): double
+        +calculatePartsCost(): double
+        +calculateCost(): double
+        +accept(): void
+        +reject(): void
+      }
+      class PartItem {
+        -part: SparePart
+        -quantity: int
+        +PartItem(part: SparePart, quantity: int)
+        +calculateCost(): double
+      }
+      class ServiceItem {
+        -name: String
+        -rate: double
+        -fixedPrice: boolean
+        -estimatedTime: double
+        +ServiceItem(name: String, rate: double, fixedPrice: boolean)
+        +calculatePrice(workTime: double): double
+      }
+      class SparePart {
+        -catalogNumber: String
+        -name: String
+        -price: double
+        +SparePart(catalogNumber: String, name: String, price: double)
+      }
+      enum EstimateStatus {
+        PENDING
+        ACCEPTED
+        REJECTED
+      }
+      CostElement &lt;|.. RepairOrder
+      CostElement &lt;|.. Repair
+      CostElement &lt;|.. CostEstimate
+      CostElement &lt;|.. PartItem
+      RepairOrder "1" *--&gt; "0..*" CostElement : zawiera
+      Repair "1" *--&gt; "0..*" PartItem : zuzywa
+      CostEstimate "1" *--&gt; "0..*" PartItem : wycenia
+      Repair "0..*" --&gt; "1" ServiceItem : wedlug uslugi
+      CostEstimate "0..*" --&gt; "1..*" ServiceItem : wycenia
+      CostEstimate --&gt; "1" EstimateStatus : ma
+      PartItem "0..*" --&gt; "1" SparePart : dotyczy
+      @enduml
+    </p>
+    <h6>Kod wzorca</h6>
+    <pre class="pattern-code"><code class="lang-java">// Komponent - wspólny interfejs wszystkiego, co ma koszt w zleceniu naprawy
+public interface CostElement {
+
+    double calculateCost();
+}
+
+// Liść - pozycja części: część i ilość
+public class PartItem implements CostElement {
+    private SparePart part;
+    private int quantity;
+
+    public PartItem(SparePart part, int quantity) {
+        this.part = part;
+        this.quantity = quantity;
+    }
+
+    // Liść nie ma elementów podrzędnych - sam liczy swój koszt: cena części razy ilość
+    @Override
+    public double calculateCost() {
+        return part.getPrice() * quantity;
+    }
+}
+
+import java.util.ArrayList;
+import java.util.List;
+
+// Kompozyt - wykonana naprawa: robocizna według cennika i użyte części
+public class Repair implements CostElement {
+    private ServiceItem service;
+    private String description;
+    private double workTime;
+    private List&lt;PartItem&gt; usedParts = new ArrayList&lt;&gt;();
+
+    public Repair(ServiceItem service, String description, double workTime) {
+        this.service = service;
+        this.description = description;
+        this.workTime = workTime;
+    }
+
+    public void addUsedPart(SparePart part, int quantity) {
+        usedParts.add(new PartItem(part, quantity));
+    }
+
+    @Override
+    public double calculateCost() {
+        // Robocizna według cennika usług
+        double cost = service.calculatePrice(workTime);
+        // Koszt części - naprawa pyta o niego każdą pozycję
+        for (PartItem item : usedParts) {
+            cost += item.calculateCost();
+        }
+        return cost;
+    }
+}
+
+import java.util.ArrayList;
+import java.util.List;
+
+// Kompozyt - kosztorys dodatkowych prac: usługi z cennika i wyceniane części
+public class CostEstimate implements CostElement {
+    private String faultDescription;
+    private List&lt;ServiceItem&gt; services = new ArrayList&lt;&gt;();
+    private List&lt;PartItem&gt; parts = new ArrayList&lt;&gt;();
+    private EstimateStatus status;
+
+    public CostEstimate(String faultDescription) {
+        this.faultDescription = faultDescription;
+        this.status = EstimateStatus.PENDING;
+    }
+
+    public void addService(ServiceItem service) {
+        services.add(service);
+    }
+
+    public void addPart(SparePart part, int quantity) {
+        parts.add(new PartItem(part, quantity));
+    }
+
+    // Koszt robocizny - każda usługa jest wyceniana na szacowany czas z cennika
+    public double calculateLaborCost() {
+        double cost = 0;
+        for (ServiceItem service : services) {
+            cost += service.calculatePrice(service.getEstimatedTime());
+        }
+        return cost;
+    }
+
+    public double calculatePartsCost() {
+        double cost = 0;
+        for (PartItem item : parts) {
+            cost += item.calculateCost();
+        }
+        return cost;
+    }
+
+    // Koszt łączny kosztorysu (w diagramie klas metoda calculateTotal())
+    @Override
+    public double calculateCost() {
+        return calculateLaborCost() + calculatePartsCost();
+    }
+
+    public void accept() {
+        status = EstimateStatus.ACCEPTED;
+    }
+
+    public void reject() {
+        status = EstimateStatus.REJECTED;
+    }
+
+    public EstimateStatus getStatus() { return status; }
+}
+
+import java.util.ArrayList;
+import java.util.List;
+
+// Kompozyt najwyższego poziomu - zlecenie naprawy
+public class RepairOrder implements CostElement {
+    // Elementy kosztu zlecenia: naprawy i zaakceptowane kosztorysy
+    private List&lt;CostElement&gt; costElements = new ArrayList&lt;&gt;();
+
+    public void addRepair(Repair repair) {
+        costElements.add(repair);
+    }
+
+    // Kroki 7-8 przypadku użycia "Zaakceptuj kosztorys dodatkowych prac":
+    // po akceptacji prace z kosztorysu są dodawane do zlecenia
+    public void decideOnEstimate(CostEstimate estimate, boolean accepted) {
+        if (accepted) {
+            estimate.accept();
+            costElements.add(estimate);
+        } else {
+            // Przepływ alternatywny 3: odrzucony kosztorys nie zmienia kosztu zlecenia
+            estimate.reject();
+        }
+    }
+
+    // Bieżący koszt zlecenia - zlecenie nie wie, czy element to naprawa, czy kosztorys
+    @Override
+    public double calculateCost() {
+        double cost = 0;
+        for (CostElement element : costElements) {
+            cost += element.calculateCost();
+        }
+        return cost;
+    }
+}
+
+// Usługa z cennika (uproszczona)
+public class ServiceItem {
+    private String name;
+    // Stawka za roboczogodzinę albo cena stała
+    private double rate;
+    private boolean fixedPrice;
+    private double estimatedTime;
+
+    public ServiceItem(String name, double rate, boolean fixedPrice) {
+        this.name = name;
+        this.rate = rate;
+        this.fixedPrice = fixedPrice;
+    }
+
+    public void setEstimatedTime(double estimatedTime) {
+        this.estimatedTime = estimatedTime;
+    }
+
+    public double calculatePrice(double workTime) {
+        if (fixedPrice) {
+            return rate;
+        }
+        return rate * workTime;
+    }
+
+    public double getEstimatedTime() { return estimatedTime; }
+}
+
+// Część zamienna z katalogu magazynu (uproszczona)
+public class SparePart {
+    private String catalogNumber;
+    private String name;
+    private double price;
+
+    public SparePart(String catalogNumber, String name, double price) {
+        this.catalogNumber = catalogNumber;
+        this.name = name;
+        this.price = price;
+    }
+
+    public double getPrice() { return price; }
+}
+
+public enum EstimateStatus {
+    PENDING,
+    ACCEPTED,
+    REJECTED
+}</code></pre>
+    <h6>Kod testowy wzorca</h6>
+    <pre class="pattern-test-code"><code class="lang-java">import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+public class RepairOrderCompositeTest {
+    private SparePart brakeDisc;
+    private Repair repair;
+    private RepairOrder order;
+
+    @BeforeEach
+    public void setUp() {
+        brakeDisc = new SparePart("TH-200", "Tarcza hamulcowa", 180.0);
+        ServiceItem discReplacement = new ServiceItem("Wymiana tarcz hamulcowych", 150.0, false);
+
+        // Naprawa: 2 godziny pracy (300 zł) i dwie tarcze (360 zł)
+        repair = new Repair(discReplacement, "Wymiana przednich tarcz hamulcowych", 2.0);
+        repair.addUsedPart(brakeDisc, 2);
+
+        order = new RepairOrder();
+        order.addRepair(repair);
+    }
+
+    // Kosztorys: odpowietrzenie 80 zł (cena stała), wymiana przewodu 1 h x 120 zł, przewód 60 zł
+    private CostEstimate createEstimate() {
+        ServiceItem bleeding = new ServiceItem("Odpowietrzenie układu hamulcowego", 80.0, true);
+        ServiceItem hoseReplacement = new ServiceItem("Wymiana przewodu hamulcowego", 120.0, false);
+        hoseReplacement.setEstimatedTime(1.0);
+
+        CostEstimate estimate = new CostEstimate("Pęknięty przewód hamulcowy");
+        estimate.addService(bleeding);
+        estimate.addService(hoseReplacement);
+        estimate.addPart(new SparePart("PH-15", "Przewód hamulcowy", 60.0), 1);
+        return estimate;
+    }
+
+    @Test
+    public void testPartItemCost() {
+        PartItem item = new PartItem(brakeDisc, 2);
+
+        assertEquals(360.0, item.calculateCost(), 0.001);
+    }
+
+    @Test
+    public void testRepairCostIncludesLaborAndParts() {
+        assertEquals(660.0, repair.calculateCost(), 0.001);
+        assertEquals(660.0, order.calculateCost(), 0.001);
+    }
+
+    @Test
+    public void testEstimateCost() {
+        CostEstimate estimate = createEstimate();
+
+        assertEquals(200.0, estimate.calculateLaborCost(), 0.001);
+        assertEquals(60.0, estimate.calculatePartsCost(), 0.001);
+        assertEquals(260.0, estimate.calculateCost(), 0.001);
+    }
+
+    @Test
+    public void testAcceptedEstimateIsAddedToOrderCost() {
+        CostEstimate estimate = createEstimate();
+
+        order.decideOnEstimate(estimate, true);
+
+        assertEquals(EstimateStatus.ACCEPTED, estimate.getStatus());
+        // 660 zł za naprawę + 260 zł za kosztorys
+        assertEquals(920.0, order.calculateCost(), 0.001);
+    }
+
+    @Test
+    public void testRejectedEstimateDoesNotChangeOrderCost() {
+        CostEstimate estimate = createEstimate();
+
+        order.decideOnEstimate(estimate, false);
+
+        assertEquals(EstimateStatus.REJECTED, estimate.getStatus());
+        assertEquals(660.0, order.calculateCost(), 0.001);
+    }
+}</code></pre>
+  </section>
 </article>
 
 </body>
